@@ -6,7 +6,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import Pagination from '@/components/ui/Pagination';
 import { DataTable } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { ListToolbar, FilterSelect } from '@/components/ui/ListToolbar';
+import { ListToolbar, FilterSelect, type ActiveFilterChip } from '@/components/ui/ListToolbar';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { showErrorToast } from '@/lib/toast';
 
@@ -142,6 +142,21 @@ export default function InquiriesPage() {
     []
   );
 
+  const activeFilters: ActiveFilterChip[] = [
+    ...(sourceFilter !== 'ALL'
+      ? [
+          {
+            key: 'source',
+            label: `Source: ${humanizeSource(sourceFilter)}`,
+            onClear: () => setSourceFilter('ALL'),
+          },
+        ]
+      : []),
+    ...(statusFilter !== 'ALL'
+      ? [{ key: 'status', label: `Status: ${statusFilter}`, onClear: () => setStatusFilter('ALL') }]
+      : []),
+  ];
+
   return (
     <div className="flex min-h-full flex-col gap-6">
       <div>
@@ -181,6 +196,12 @@ export default function InquiriesPage() {
             </FilterSelect>
           </>
         }
+        activeFilters={activeFilters}
+        onClearAll={() => {
+          setSearch('');
+          setSourceFilter('ALL');
+          setStatusFilter('ALL');
+        }}
       />
 
       <DataTable
@@ -189,6 +210,18 @@ export default function InquiriesPage() {
         getRowId={(i) => i.id}
         loading={loading}
         onRowClick={(inquiry) => router.push(`/inquiries/${inquiry.id}`)}
+        exportConfig={{
+          filename: 'inquiries',
+          sheetName: 'Inquiries',
+          columns: [
+            { header: 'Company', accessor: (i) => i.company },
+            { header: 'Contact', accessor: (i) => i.contactName },
+            { header: 'Phone', accessor: (i) => i.phone },
+            { header: 'Source', accessor: (i) => humanizeSource(i.source) },
+            { header: 'Status', accessor: (i) => i.status },
+            { header: 'Received', accessor: (i) => formatDate(i.createdAt) },
+          ],
+        }}
         emptyState={
           <EmptyState
             icon={<span className="material-symbols-outlined text-[40px]">contact_mail</span>}

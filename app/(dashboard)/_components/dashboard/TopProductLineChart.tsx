@@ -8,10 +8,6 @@ interface TopProductLineChartProps {
   data: TopLinePoint[];
 }
 
-const BAR_COLOR = '#adc6ff';
-const GRID_COLOR = '#333333';
-const AXIS_COLOR = '#8e9192';
-
 function formatInr(value: number) {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -33,11 +29,13 @@ function ProductLineTooltip({ active, payload, label }: TooltipContentProps) {
   if (typeof value !== 'number') return null;
 
   return (
-    <div className="bg-surface-container-high border-outline-variant rounded-md border-[0.5px] px-3 py-2 shadow-lg">
+    <div className="bg-popover border-border rounded-lg border px-3 py-2 shadow-lg">
       <p className="text-on-surface-variant mb-1 text-[11px]">{label}</p>
       <div className="flex items-center gap-2">
-        <span className="h-[2px] w-3 shrink-0" style={{ backgroundColor: BAR_COLOR }} />
-        <span className="text-on-surface text-sm font-semibold">{formatInr(value)}</span>
+        <span className="bg-accent-cyan h-[2px] w-3 shrink-0" />
+        <span className="text-on-surface font-mono text-sm font-semibold tabular-nums">
+          {formatInr(value)}
+        </span>
       </div>
     </div>
   );
@@ -50,7 +48,9 @@ export default function TopProductLineChart({ data }: TopProductLineChartProps) 
         <span className="material-symbols-outlined text-on-surface-variant text-[32px]">
           bar_chart
         </span>
-        <p className="text-body-md text-on-surface-variant">No product line sales in this period.</p>
+        <p className="text-body-md text-on-surface-variant">
+          No product line sales in this period.
+        </p>
       </div>
     );
   }
@@ -63,24 +63,27 @@ export default function TopProductLineChart({ data }: TopProductLineChartProps) 
         margin={{ top: 8, right: 24, left: 0, bottom: 0 }}
         barCategoryGap={8}
       >
-        <CartesianGrid horizontal={false} stroke={GRID_COLOR} />
+        <CartesianGrid horizontal={false} stroke="var(--chart-grid)" strokeDasharray="3 3" />
         <XAxis
           type="number"
           tickFormatter={formatCompactInr}
-          tick={{ fill: AXIS_COLOR, fontSize: 11 }}
+          tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}
           axisLine={false}
           tickLine={false}
         />
         <YAxis
           type="category"
           dataKey="lineName"
-          tick={{ fill: AXIS_COLOR, fontSize: 11 }}
+          tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}
           axisLine={false}
           tickLine={false}
-          width={100}
+          width={110}
         />
-        <Tooltip content={ProductLineTooltip} cursor={{ fill: 'rgba(255,255,255,0.04)' }} />
-        <Bar dataKey="amount" fill={BAR_COLOR} radius={[0, 4, 4, 0]} maxBarSize={20} />
+        <Tooltip
+          content={ProductLineTooltip}
+          cursor={{ fill: 'var(--surface-container-high)', opacity: 0.5 }}
+        />
+        <Bar dataKey="amount" fill="var(--chart-line)" radius={[0, 4, 4, 0]} maxBarSize={20} />
       </BarChart>
     </ResponsiveContainer>
   );

@@ -30,15 +30,15 @@ export function RegistrationMark({
       style={{ width, height: dot }}
     >
       <span
-        className="bg-accent-cyan absolute top-0 left-0 rounded-full mix-blend-screen"
+        className="bg-accent-cyan absolute top-0 left-0 rounded-full mix-blend-multiply dark:mix-blend-screen"
         style={{ width: dot, height: dot }}
       />
       <span
-        className="bg-accent-magenta absolute top-0 rounded-full mix-blend-screen"
+        className="bg-accent-magenta absolute top-0 rounded-full mix-blend-multiply dark:mix-blend-screen"
         style={{ width: dot, height: dot, left: dot - overlap }}
       />
       <span
-        className="bg-accent-yellow absolute top-0 rounded-full mix-blend-screen"
+        className="bg-accent-yellow absolute top-0 rounded-full mix-blend-multiply dark:mix-blend-screen"
         style={{ width: dot, height: dot, left: (dot - overlap) * 2 }}
       />
     </span>

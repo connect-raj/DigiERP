@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Download } from 'lucide-react';
 import { DetailCard } from '@/components/ui/DetailCard';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { RegistrationMark } from '@/components/ui/RegistrationMark';
+import { LedgerSkeleton } from '@/components/ui/Skeleton';
 import { StatusPill, type Status } from '@/components/ui/StatusPill';
+import { exportToCsv, exportToXlsx, type ExportColumn } from '@/lib/export';
 import { showErrorToast } from '@/lib/toast';
 
 type Breakdown = { invoiceId: string | null; invoiceNo: string | null; amount: number };
@@ -84,12 +86,29 @@ export function LedgerView({ customerId }: { customerId: string }) {
 
   const closingBalance = entries.length > 0 ? entries[entries.length - 1].running : 0;
 
+  const exportColumns: ExportColumn<LedgerEntry>[] = [
+    { header: 'Date', accessor: (e) => formatDate(e.date) },
+    {
+      header: 'Type',
+      accessor: (e) => (e.kind === 'INVOICE' ? 'Invoice' : 'Payment'),
+    },
+    {
+      header: 'Particulars',
+      accessor: (e) =>
+        e.kind === 'INVOICE'
+          ? e.invoice?.type === 'OPENING_BALANCE'
+            ? 'Opening Balance'
+            : `Invoice ${e.invoice?.invoiceNo ?? ''}`
+          : `Payment (${e.payment?.mode ?? ''})`,
+    },
+    { header: 'Status', accessor: (e) => e.status },
+    { header: 'Debit', accessor: (e) => e.debit },
+    { header: 'Credit', accessor: (e) => e.credit },
+    { header: 'Running Balance', accessor: (e) => e.running },
+  ];
+
   if (loading) {
-    return (
-      <div className="flex items-center justify-center p-12">
-        <RegistrationMark size="lg" spinning />
-      </div>
-    );
+    return <LedgerSkeleton />;
   }
 
   if (error) {
@@ -105,14 +124,36 @@ export function LedgerView({ customerId }: { customerId: string }) {
     <DetailCard
       title="Ledger"
       headerAside={
-        <span className="text-on-surface-variant text-sm">
-          Closing balance:{' '}
-          <span
-            className={`font-mono font-semibold ${closingBalance > 0 ? 'text-status-error' : 'text-status-success'}`}
-          >
-            {formatINR(Math.abs(closingBalance))} {closingBalance > 0 ? 'Dr' : 'Cr'}
+        <div className="flex flex-wrap items-center gap-3">
+          {entries.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => exportToCsv('customer-ledger', entries, exportColumns)}
+                className="border-border bg-surface-container text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors"
+              >
+                <Download className="size-3" aria-hidden />
+                CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => exportToXlsx('customer-ledger', 'Ledger', entries, exportColumns)}
+                className="border-border bg-surface-container text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors"
+              >
+                <Download className="size-3" aria-hidden />
+                Excel
+              </button>
+            </div>
+          )}
+          <span className="text-on-surface-variant text-sm">
+            Closing balance:{' '}
+            <span
+              className={`font-mono font-semibold ${closingBalance > 0 ? 'text-status-error' : 'text-status-success'}`}
+            >
+              {formatINR(Math.abs(closingBalance))} {closingBalance > 0 ? 'Dr' : 'Cr'}
+            </span>
           </span>
-        </span>
+        </div>
       }
       contentClassName="p-0"
     >

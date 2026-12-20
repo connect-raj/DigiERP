@@ -5,9 +5,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import type { ColumnDef } from '@tanstack/react-table';
 import Pagination from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/Combobox';
 import { DataTable } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { ListToolbar, FilterSelect } from '@/components/ui/ListToolbar';
+import { ListToolbar, FilterSelect, type ActiveFilterChip } from '@/components/ui/ListToolbar';
+import { TableCardSkeleton } from '@/components/ui/Skeleton';
 import { StatusPill, type Status } from '@/components/ui/StatusPill';
 import { showErrorToast } from '@/lib/toast';
 
@@ -201,6 +203,25 @@ function InvoicesContent() {
     []
   );
 
+  const activeFilters: ActiveFilterChip[] = [
+    ...(customerFilter !== 'All'
+      ? [
+          {
+            key: 'customer',
+            label: `Customer: ${customers.find((c) => c.id === customerFilter)?.firmName ?? 'Selected'}`,
+            onClear: () => setCustomerFilter('All'),
+          },
+        ]
+      : []),
+    ...(statusFilter !== 'ALL'
+      ? [{ key: 'status', label: `Status: ${statusFilter}`, onClear: () => setStatusFilter('ALL') }]
+      : []),
+    ...(fromDate
+      ? [{ key: 'from', label: `From: ${fromDate}`, onClear: () => setFromDate('') }]
+      : []),
+    ...(toDate ? [{ key: 'to', label: `To: ${toDate}`, onClear: () => setToDate('') }] : []),
+  ];
+
   return (
     <div className="flex min-h-full flex-col gap-6">
       <ListToolbar
@@ -209,17 +230,16 @@ function InvoicesContent() {
         searchPlaceholder="Search invoice no..."
         filters={
           <>
-            <FilterSelect
+            <Combobox
+              options={customers.map((c) => ({ value: c.id, label: c.firmName }))}
               value={customerFilter}
-              onChange={(e) => setCustomerFilter(e.target.value)}
-            >
-              <option value="All">All Customers</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.firmName}
-                </option>
-              ))}
-            </FilterSelect>
+              onValueChange={setCustomerFilter}
+              resetValue="All"
+              resetLabel="All Customers"
+              placeholder="All Customers"
+              searchPlaceholder="Search customers..."
+              className="w-full sm:w-[210px]"
+            />
             <FilterSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="ALL">All Statuses</option>
               <option value="UNPAID">Unpaid</option>
@@ -252,6 +272,14 @@ function InvoicesContent() {
             Create Invoice
           </Button>
         }
+        activeFilters={activeFilters}
+        onClearAll={() => {
+          setSearch('');
+          setCustomerFilter('All');
+          setStatusFilter('ALL');
+          setFromDate('');
+          setToDate('');
+        }}
       />
 
       {/* Stats */}
@@ -293,6 +321,18 @@ function InvoicesContent() {
         data={invoices}
         getRowId={(inv) => inv.id}
         loading={loading}
+        exportConfig={{
+          filename: 'invoices',
+          sheetName: 'Invoices',
+          columns: [
+            { header: 'Invoice No', accessor: (i) => i.invoiceNo },
+            { header: 'Date', accessor: (i) => formatDate(i.date) },
+            { header: 'Customer', accessor: (i) => i.customer?.firmName ?? '' },
+            { header: 'Total Amount', accessor: (i) => Number(i.totalAmount) },
+            { header: 'Balance Due', accessor: (i) => Number(i.balanceDue) },
+            { header: 'Payment Status', accessor: (i) => i.paymentStatus },
+          ],
+        }}
         emptyState={
           <EmptyState
             icon={<span className="material-symbols-outlined text-[40px]">receipt_long</span>}
@@ -368,13 +408,7 @@ function InvoicesContent() {
 
 export default function InvoicesPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="text-on-surface-variant flex h-full items-center justify-center p-12">
-          Loading...
-        </div>
-      }
-    >
+    <Suspense fallback={<TableCardSkeleton statCount={4} rows={8} cols={7} />}>
       <InvoicesContent />
     </Suspense>
   );

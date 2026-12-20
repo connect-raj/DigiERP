@@ -3,7 +3,9 @@
 import React, { useState, useEffect, use } from 'react';
 import Link from 'next/link';
 import RecordPaymentModal from '../_components/RecordPaymentModal';
-import { RegistrationMark } from '@/components/ui/RegistrationMark';
+import { useBreadcrumbLabel } from '@/components/BreadcrumbContext';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DetailPageSkeleton } from '@/components/ui/Skeleton';
 import { DetailCard } from '@/components/ui/DetailCard';
 import { StatusPill, type Status } from '@/components/ui/StatusPill';
 import { Button } from '@/components/ui/button';
@@ -72,6 +74,9 @@ export default function PurchaseDetailPage({ params }: { params: Promise<{ id: s
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isReceiving, setIsReceiving] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+
+  useBreadcrumbLabel(purchase?.purchaseNo);
 
   const fetchPurchaseData = async () => {
     try {
@@ -130,18 +135,17 @@ export default function PurchaseDetailPage({ params }: { params: Promise<{ id: s
     }
   };
 
-  const handleCancel = async () => {
-    if (
-      !confirm(
-        'Are you sure you want to cancel this purchase? This will reverse stock and cannot be undone.'
-      )
-    )
-      return;
+  const handleCancel = () => {
+    setConfirmCancelOpen(true);
+  };
+
+  const confirmCancelPurchase = async () => {
     try {
       setIsCancelling(true);
       const res = await fetch(`/api/purchases/${purchaseId}`, { method: 'DELETE' });
       if (res.ok) {
         showSuccessToast('Purchase cancelled');
+        setConfirmCancelOpen(false);
         fetchPurchaseData();
       } else {
         const err = await res.json();
@@ -156,11 +160,7 @@ export default function PurchaseDetailPage({ params }: { params: Promise<{ id: s
   };
 
   if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center p-12">
-        <RegistrationMark size="lg" spinning />
-      </div>
-    );
+    return <DetailPageSkeleton kpiCount={3} cards={2} showTable />;
   }
   if (!purchase) {
     return (
@@ -194,9 +194,7 @@ export default function PurchaseDetailPage({ params }: { params: Promise<{ id: s
               {purchase.purchaseNo}
             </h1>
             <StatusPill
-              status={
-                purchase.isCancelled ? 'CANCELLED' : (purchase.paymentStatus as Status)
-              }
+              status={purchase.isCancelled ? 'CANCELLED' : (purchase.paymentStatus as Status)}
             />
           </div>
         </div>
@@ -315,13 +313,11 @@ export default function PurchaseDetailPage({ params }: { params: Promise<{ id: s
               {/* Payment Records */}
               {payments.map((payment) => (
                 <div key={payment.id} className="relative pl-8">
-                  <div className="bg-accent-cyan absolute top-1.5 -left-1.5 h-3 w-3 rounded-full border-2 border-surface-container-low"></div>
+                  <div className="bg-accent-cyan border-surface-container-low absolute top-1.5 -left-1.5 h-3 w-3 rounded-full border-2"></div>
                   <div className="flex flex-col gap-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-on-surface font-medium">
-                        Payment Recorded
-                      </span>
-                      <span className="font-mono text-accent-cyan text-[15px] font-bold">
+                      <span className="text-on-surface font-medium">Payment Recorded</span>
+                      <span className="text-accent-cyan font-mono text-[15px] font-bold">
                         + ₹
                         {Number(payment.amount).toLocaleString('en-IN', {
                           minimumFractionDigits: 2,
@@ -344,7 +340,7 @@ export default function PurchaseDetailPage({ params }: { params: Promise<{ id: s
                       </span>
                       {payment.reference && (
                         <>
-                          <div className="h-3 w-px bg-border"></div>
+                          <div className="bg-border h-3 w-px"></div>
                           <span className="font-data-tabular text-on-surface-variant">
                             Ref: {payment.reference}
                           </span>
@@ -358,7 +354,7 @@ export default function PurchaseDetailPage({ params }: { params: Promise<{ id: s
               {/* Order Received Event */}
               {purchase.receivedDate && (
                 <div className="relative pl-8">
-                  <div className="bg-on-surface absolute top-1.5 -left-1.5 h-3 w-3 rounded-full border-2 border-surface-container-low"></div>
+                  <div className="bg-on-surface border-surface-container-low absolute top-1.5 -left-1.5 h-3 w-3 rounded-full border-2"></div>
                   <div className="flex flex-col gap-1">
                     <div className="flex items-center justify-between">
                       <span className="text-on-surface font-medium">Order Received</span>
@@ -376,13 +372,11 @@ export default function PurchaseDetailPage({ params }: { params: Promise<{ id: s
 
               {/* Order Created Event */}
               <div className="relative pl-8">
-                <div className="absolute top-1.5 -left-1.5 h-3 w-3 rounded-full border-2 border-surface-container-low bg-outline"></div>
+                <div className="border-surface-container-low bg-outline absolute top-1.5 -left-1.5 h-3 w-3 rounded-full border-2"></div>
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-on-surface font-medium">
-                      Purchase Order Created
-                    </span>
-                    <span className="font-mono text-on-surface text-[15px] font-bold">
+                    <span className="text-on-surface font-medium">Purchase Order Created</span>
+                    <span className="text-on-surface font-mono text-[15px] font-bold">
                       ₹{totalAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -509,6 +503,16 @@ export default function PurchaseDetailPage({ params }: { params: Promise<{ id: s
         purchaseId={purchase.id}
         purchaseNo={purchase.purchaseNo}
         pendingBalance={pendingAmt}
+      />
+
+      <ConfirmDialog
+        open={confirmCancelOpen}
+        onOpenChange={setConfirmCancelOpen}
+        title="Cancel this purchase?"
+        description="This will reverse any stock received for this purchase order. This action cannot be undone."
+        confirmLabel="Cancel Purchase"
+        loading={isCancelling}
+        onConfirm={confirmCancelPurchase}
       />
     </div>
   );

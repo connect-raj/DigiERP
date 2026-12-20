@@ -4,7 +4,9 @@ import React, { useState, useEffect, useCallback, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AllocatePaymentsModal from '../_components/AllocatePaymentsModal';
-import { RegistrationMark } from '@/components/ui/RegistrationMark';
+import { useBreadcrumbLabel } from '@/components/BreadcrumbContext';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DetailPageSkeleton } from '@/components/ui/Skeleton';
 import { DetailCard } from '@/components/ui/DetailCard';
 import { Button } from '@/components/ui/button';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
@@ -58,6 +60,11 @@ export default function PaymentDetailPage({ params }: { params: Promise<{ id: st
   const [error, setError] = useState<string | null>(null);
   const [isAllocateModalOpen, setIsAllocateModalOpen] = useState(false);
   const [isVoiding, setIsVoiding] = useState(false);
+  const [confirmVoidOpen, setConfirmVoidOpen] = useState(false);
+
+  useBreadcrumbLabel(
+    payment ? `${payment.customer.firmName} (${formatINR(payment.amount)})` : null
+  );
 
   const fetchPayment = useCallback(async () => {
     try {
@@ -84,11 +91,7 @@ export default function PaymentDetailPage({ params }: { params: Promise<{ id: st
   }, [fetchPayment]);
 
   if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center p-12">
-        <RegistrationMark size="lg" spinning />
-      </div>
-    );
+    return <DetailPageSkeleton kpiCount={3} cards={2} showTable />;
   }
 
   if (error || !payment) {
@@ -123,10 +126,11 @@ export default function PaymentDetailPage({ params }: { params: Promise<{ id: st
         ? 'bg-status-info/15 text-status-info'
         : 'bg-status-warning/15 text-status-warning';
 
-  const handleVoid = async () => {
-    if (!window.confirm('Void this payment? Balances will revert; the record is kept for audit.')) {
-      return;
-    }
+  const handleVoid = () => {
+    setConfirmVoidOpen(true);
+  };
+
+  const confirmVoidPayment = async () => {
     try {
       setIsVoiding(true);
       const res = await fetch(`/api/payments/${id}/void`, { method: 'POST' });
@@ -136,6 +140,7 @@ export default function PaymentDetailPage({ params }: { params: Promise<{ id: st
         return;
       }
       showSuccessToast('Payment voided');
+      setConfirmVoidOpen(false);
       fetchPayment();
     } catch (err) {
       console.error('Failed to void payment', err);
@@ -311,6 +316,16 @@ export default function PaymentDetailPage({ params }: { params: Promise<{ id: st
         customerId={payment.customerId}
         customerName={payment.customer.firmName}
         initialPaymentId={payment.id}
+      />
+
+      <ConfirmDialog
+        open={confirmVoidOpen}
+        onOpenChange={setConfirmVoidOpen}
+        title="Void this payment?"
+        description="Invoice and customer balances will revert, while the payment record is retained for audit history."
+        confirmLabel="Void Payment"
+        loading={isVoiding}
+        onConfirm={confirmVoidPayment}
       />
     </div>
   );

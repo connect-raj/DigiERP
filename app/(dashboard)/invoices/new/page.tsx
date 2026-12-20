@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { FormPageSkeleton, Skeleton, TableRowsSkeleton } from '@/components/ui/Skeleton';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
 type DispatchEntryOption = {
@@ -260,7 +261,7 @@ function CreateInvoiceContent() {
         <div className="flex items-center gap-4">
           <button
             onClick={() => router.push('/invoices')}
-            className="bg-surface-container border-outline-variant flex h-9 w-9 items-center justify-center rounded-lg border-[0.5px] transition-colors hover:bg-[#252525]"
+            className="bg-surface-container border-border hover:bg-surface-container-high flex h-9 w-9 items-center justify-center rounded-lg border transition-colors"
           >
             <span className="material-symbols-outlined text-[20px]">arrow_back</span>
           </button>
@@ -272,7 +273,20 @@ function CreateInvoiceContent() {
             Select a Dispatch Entry to Invoice
           </h2>
           {pickerLoading ? (
-            <p className="text-on-surface-variant text-body-sm">Loading pending entries...</p>
+            <div className="flex flex-col gap-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="border-border flex items-center justify-between rounded-lg border p-4"
+                >
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-3.5 w-48" />
+                  </div>
+                  <Skeleton className="size-5 rounded" />
+                </div>
+              ))}
+            </div>
           ) : pickerOptions.length === 0 ? (
             <p className="text-on-surface-variant text-body-sm">
               No dispatch entries are pending billing right now.
@@ -283,7 +297,7 @@ function CreateInvoiceContent() {
                 <button
                   key={opt.id}
                   onClick={() => setSelectedId(opt.id)}
-                  className="border-outline-variant flex items-center justify-between rounded-lg border-[0.5px] p-4 text-left transition-colors hover:bg-[#252525]"
+                  className="border-border hover:bg-surface-container-high flex items-center justify-between rounded-lg border p-4 text-left transition-colors"
                 >
                   <div>
                     <p className="text-primary font-semibold">Challan #{opt.challanNo}</p>
@@ -304,16 +318,7 @@ function CreateInvoiceContent() {
   }
 
   if (entryLoading) {
-    return (
-      <div className="text-on-surface-variant flex h-full items-center justify-center p-12">
-        <div className="flex flex-col items-center gap-2">
-          <span className="material-symbols-outlined text-secondary animate-spin text-[32px]">
-            progress_activity
-          </span>
-          <span>Loading dispatch entry...</span>
-        </div>
-      </div>
-    );
+    return <FormPageSkeleton sections={2} fieldsPerSection={4} />;
   }
 
   if (entryError || !entry) {
@@ -325,7 +330,7 @@ function CreateInvoiceContent() {
         </p>
         <button
           onClick={() => router.push('/invoices')}
-          className="bg-surface-container border-outline-variant text-primary text-body-sm rounded-lg border-[0.5px] px-4 py-2 transition-colors hover:bg-[#252525]"
+          className="bg-surface-container border-border text-primary text-body-sm hover:bg-surface-container-high rounded-lg border px-4 py-2 transition-colors"
         >
           Back to Invoices
         </button>
@@ -344,7 +349,7 @@ function CreateInvoiceContent() {
         </p>
         <button
           onClick={() => router.push(`/dispatch-entries/${entry.id}`)}
-          className="bg-surface-container border-outline-variant text-primary text-body-sm rounded-lg border-[0.5px] px-4 py-2 transition-colors hover:bg-[#252525]"
+          className="bg-surface-container border-border text-primary text-body-sm hover:bg-surface-container-high rounded-lg border px-4 py-2 transition-colors"
         >
           View Dispatch Entry
         </button>
@@ -357,7 +362,7 @@ function CreateInvoiceContent() {
       <div className="flex items-center gap-4">
         <button
           onClick={() => router.push(`/dispatch-entries/${entry.id}`)}
-          className="bg-surface-container border-outline-variant flex h-9 w-9 items-center justify-center rounded-lg border-[0.5px] transition-colors hover:bg-[#252525]"
+          className="bg-surface-container border-border hover:bg-surface-container-high flex h-9 w-9 items-center justify-center rounded-lg border transition-colors"
         >
           <span className="material-symbols-outlined text-[20px]">arrow_back</span>
         </button>
@@ -445,7 +450,11 @@ function CreateInvoiceContent() {
               Line Items
             </h2>
             {previewLoading && !preview ? (
-              <p className="text-on-surface-variant text-body-sm">Resolving printed names...</p>
+              <table className="w-full min-w-[700px] text-left">
+                <tbody>
+                  <TableRowsSkeleton rows={3} cols={5} />
+                </tbody>
+              </table>
             ) : (
               <table className="w-full min-w-[700px] text-left">
                 <thead>
@@ -473,7 +482,10 @@ function CreateInvoiceContent() {
                     const resolvedPrintedName = computePrintedName(item, editedBaseName);
                     const dispatchItem = entry.items.find((di) => di.productId === item.productId);
                     return (
-                      <tr key={item.productId} className="border-outline-variant/30 border-b-[0.5px]">
+                      <tr
+                        key={item.productId}
+                        className="border-outline-variant/30 border-b-[0.5px]"
+                      >
                         <td className="px-2 py-3">
                           <p className="text-primary font-medium">{item.productName}</p>
                           <p className="text-on-surface-variant text-[11px]">{item.lineName}</p>
@@ -585,7 +597,7 @@ function CreateInvoiceContent() {
       {/* Confirmation Dialog */}
       {showConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="flex w-full max-w-md flex-col gap-4 rounded-xl border border-[#2e2e2e] bg-[#1f1f1f] p-6 shadow-2xl">
+          <div className="border-border bg-surface-container-low flex w-full max-w-md flex-col gap-4 rounded-xl border p-6 shadow-2xl">
             <div className="flex items-center gap-3">
               <span className="material-symbols-outlined text-secondary text-[32px]">
                 receipt_long
@@ -597,7 +609,7 @@ function CreateInvoiceContent() {
               <strong className="text-primary">{entry.customer.firmName}</strong>. Once generated,
               the invoice cannot be edited or deleted.
             </p>
-            <div className="bg-surface-container-low flex flex-col gap-2 rounded-lg border border-[#2e2e2e] p-3 text-[13px]">
+            <div className="bg-surface-container border-border flex flex-col gap-2 rounded-lg border p-3 text-[13px]">
               <div className="flex items-center justify-between">
                 <span className="text-on-surface-variant">Invoice Date</span>
                 <span className="text-primary font-semibold">
@@ -619,7 +631,7 @@ function CreateInvoiceContent() {
               <button
                 onClick={() => setShowConfirm(false)}
                 disabled={submitting}
-                className="border-outline-variant text-on-surface text-body-sm rounded-lg border-[0.5px] px-4 py-2 font-semibold transition-colors hover:bg-[#252525]"
+                className="border-border text-on-surface text-body-sm hover:bg-surface-container-high rounded-lg border px-4 py-2 font-semibold transition-colors"
               >
                 Go Back
               </button>
@@ -640,13 +652,7 @@ function CreateInvoiceContent() {
 
 export default function CreateInvoicePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="text-on-surface-variant flex h-full items-center justify-center p-12">
-          Loading...
-        </div>
-      }
-    >
+    <Suspense fallback={<FormPageSkeleton sections={2} fieldsPerSection={4} />}>
       <CreateInvoiceContent />
     </Suspense>
   );

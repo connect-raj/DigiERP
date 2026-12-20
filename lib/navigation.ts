@@ -2,11 +2,19 @@ export interface NavItem {
   label: string;
   href: string;
   icon: string;
+  group?: string;
 }
 
 export interface NavGroup {
   label: string;
   items: NavItem[];
+}
+
+export interface QuickActionItem {
+  label: string;
+  description: string;
+  href: string;
+  icon: string;
 }
 
 export interface Crumb {
@@ -59,11 +67,64 @@ export const NAV_GROUPS: NavGroup[] = [
 
 export const SETTINGS_ITEM: NavItem = { label: 'Settings', href: '/settings', icon: 'settings' };
 
+export const QUICK_CREATE_ITEMS: QuickActionItem[] = [
+  {
+    label: 'New Dispatch Entry',
+    description: 'Create a customer dispatch challan',
+    href: '/dispatch-entries/new',
+    icon: 'local_shipping',
+  },
+  {
+    label: 'New Purchase Order',
+    description: 'Record a vendor stock purchase',
+    href: '/purchases/new',
+    icon: 'shopping_cart',
+  },
+  {
+    label: 'New Product Line',
+    description: 'Define an ink, machine, or part line',
+    href: '/product-lines/new',
+    icon: 'category',
+  },
+  {
+    label: 'New Gallery Item',
+    description: 'Add a showcase item for the website',
+    href: '/gallery/new',
+    icon: 'photo_library',
+  },
+];
+
+export const ALL_COMMAND_NAV_ITEMS: NavItem[] = [
+  { ...DASHBOARD_ITEM, group: 'Overview' },
+  ...NAV_GROUPS.flatMap((g) => g.items.map((item) => ({ ...item, group: g.label }))),
+  {
+    label: 'Application Types',
+    href: '/gallery/application-types',
+    icon: 'style',
+    group: 'Website',
+  },
+  { ...SETTINGS_ITEM, group: 'System' },
+  {
+    label: 'Inquiry Ingestion Keys',
+    href: '/settings/ingestion-keys',
+    icon: 'vpn_key',
+    group: 'System',
+  },
+  {
+    label: 'Public API Keys',
+    href: '/settings/public-api-keys',
+    icon: 'key',
+    group: 'System',
+  },
+];
+
 /** Named sub-route segments that get a friendly breadcrumb label. */
 const SEGMENT_LABELS: Record<string, string> = {
   new: 'New',
   ledger: 'Ledger',
   'application-types': 'Application Types',
+  'ingestion-keys': 'Ingestion Keys',
+  'public-api-keys': 'Public API Keys',
 };
 
 function titleCase(segment: string) {
@@ -97,7 +158,14 @@ export function findActiveGroup(pathname: string): string | null {
  */
 export function buildBreadcrumbs(pathname: string): Crumb[] {
   if (pathname === '/') return [{ label: 'Dashboard' }];
-  if (pathname.startsWith('/settings')) return [{ label: 'Settings' }];
+  if (pathname.startsWith('/settings')) {
+    const rest = pathname.slice('/settings'.length).split('/').filter(Boolean);
+    const crumbs: Crumb[] = [{ label: 'Settings', href: rest.length ? '/settings' : undefined }];
+    rest.forEach((seg) => {
+      crumbs.push({ label: SEGMENT_LABELS[seg] ?? titleCase(seg) });
+    });
+    return crumbs;
+  }
 
   const matched = matchNav(pathname);
   if (matched) {

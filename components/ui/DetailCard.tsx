@@ -29,7 +29,7 @@ export function DetailCard({
       )}
     >
       {(title || headerAside) && (
-        <div className="border-border flex items-center justify-between gap-4 border-b px-5 py-3.5">
+        <div className="border-border bg-surface-container/60 flex items-center justify-between gap-4 border-b px-4 py-3">
           {title && (
             <h2 className="font-heading text-on-surface text-sm font-semibold tracking-tight">
               {title}
@@ -38,7 +38,7 @@ export function DetailCard({
           {headerAside && <div className="flex items-center gap-2">{headerAside}</div>}
         </div>
       )}
-      <div className={cn('p-5', contentClassName)}>{children}</div>
+      <div className={cn('p-4', contentClassName)}>{children}</div>
     </section>
   );
 }

@@ -6,9 +6,11 @@ import type { ColumnDef } from '@tanstack/react-table';
 import RecordPaymentModal from './_components/RecordPaymentModal';
 import Pagination from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/Combobox';
 import { DataTable } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { ListToolbar, FilterSelect } from '@/components/ui/ListToolbar';
+import { ListToolbar, FilterSelect, type ActiveFilterChip } from '@/components/ui/ListToolbar';
+import { TableCardSkeleton } from '@/components/ui/Skeleton';
 import { StatusPill, type Status } from '@/components/ui/StatusPill';
 import { showErrorToast } from '@/lib/toast';
 
@@ -214,6 +216,31 @@ function PaymentsContent() {
     fetchPayments();
   }, [search, customerFilter, modeFilter, fromDate, toDate, page]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const activeFilters: ActiveFilterChip[] = [
+    ...(customerFilter !== 'All'
+      ? [
+          {
+            key: 'customer',
+            label: `Customer: ${customers.find((c) => c.id === customerFilter)?.firmName ?? 'Selected'}`,
+            onClear: () => setCustomerFilter('All'),
+          },
+        ]
+      : []),
+    ...(modeFilter !== 'ALL'
+      ? [
+          {
+            key: 'mode',
+            label: `Mode: ${modeFilter.replace('_', ' ')}`,
+            onClear: () => setModeFilter('ALL'),
+          },
+        ]
+      : []),
+    ...(fromDate
+      ? [{ key: 'from', label: `From: ${fromDate}`, onClear: () => setFromDate('') }]
+      : []),
+    ...(toDate ? [{ key: 'to', label: `To: ${toDate}`, onClear: () => setToDate('') }] : []),
+  ];
+
   return (
     <div className="flex min-h-full flex-col gap-6">
       <ListToolbar
@@ -222,17 +249,16 @@ function PaymentsContent() {
         searchPlaceholder="Search reference..."
         filters={
           <>
-            <FilterSelect
+            <Combobox
+              options={customers.map((c) => ({ value: c.id, label: c.firmName }))}
               value={customerFilter}
-              onChange={(e) => setCustomerFilter(e.target.value)}
-            >
-              <option value="All">All Customers</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.firmName}
-                </option>
-              ))}
-            </FilterSelect>
+              onValueChange={setCustomerFilter}
+              resetValue="All"
+              resetLabel="All Customers"
+              placeholder="All Customers"
+              searchPlaceholder="Search customers..."
+              className="w-full sm:w-[210px]"
+            />
             <FilterSelect value={modeFilter} onChange={(e) => setModeFilter(e.target.value)}>
               {MODES.map((m) => (
                 <option key={m} value={m}>
@@ -266,6 +292,14 @@ function PaymentsContent() {
             Record Payment
           </Button>
         }
+        activeFilters={activeFilters}
+        onClearAll={() => {
+          setSearch('');
+          setCustomerFilter('All');
+          setModeFilter('ALL');
+          setFromDate('');
+          setToDate('');
+        }}
       />
 
       {/* Stats */}
@@ -307,6 +341,19 @@ function PaymentsContent() {
         data={payments}
         getRowId={(p) => p.id}
         loading={loading}
+        exportConfig={{
+          filename: 'payments',
+          sheetName: 'Payments',
+          columns: [
+            { header: 'Date', accessor: (p) => formatDate(p.date) },
+            { header: 'Customer', accessor: (p) => p.customer?.firmName ?? '' },
+            { header: 'Mode', accessor: (p) => p.mode },
+            { header: 'Reference', accessor: (p) => p.reference ?? '' },
+            { header: 'Amount', accessor: (p) => Number(p.amount) },
+            { header: 'On Account', accessor: (p) => Number(p.onAccount) },
+            { header: 'Status', accessor: (p) => paymentStatus(p) },
+          ],
+        }}
         emptyState={
           <EmptyState
             icon={<span className="material-symbols-outlined text-[40px]">payments</span>}
@@ -372,13 +419,7 @@ function PaymentsContent() {
 
 export default function PaymentsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="text-on-surface-variant flex h-full items-center justify-center p-12">
-          Loading...
-        </div>
-      }
-    >
+    <Suspense fallback={<TableCardSkeleton statCount={3} rows={8} cols={6} />}>
       <PaymentsContent />
     </Suspense>
   );

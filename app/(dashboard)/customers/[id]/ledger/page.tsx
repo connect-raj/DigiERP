@@ -3,6 +3,7 @@
 import { useEffect, useState, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { LedgerView } from '../../../_components/LedgerView';
 import { showErrorToast } from '@/lib/toast';
 
@@ -33,7 +34,11 @@ export default function CustomerLedgerPage({ params }: { params: Promise<{ id: s
           <h1 className="font-display text-on-surface text-xl font-semibold tracking-tight">
             Statement of Account
           </h1>
-          <p className="text-on-surface-variant mt-0.5 text-sm">{customerName}</p>
+          {customerName ? (
+            <p className="text-on-surface-variant mt-0.5 text-sm">{customerName}</p>
+          ) : (
+            <Skeleton className="mt-1 h-4 w-44" />
+          )}
         </div>
       </div>
 

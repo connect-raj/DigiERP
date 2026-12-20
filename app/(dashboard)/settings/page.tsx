@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
 type Settings = {
@@ -102,13 +103,15 @@ export default function SettingsPage() {
   };
 
   const inputClass =
-    'w-full rounded-lg border-[0.5px] border-[#444] bg-[#1c1c1c] px-3 py-2 text-[13px] text-primary outline-none focus:border-[#666]';
+    'w-full rounded-lg border border-border bg-surface-container px-3 py-2 text-[13px] text-on-surface outline-none focus:border-ring';
   const labelClass = 'mb-1.5 block text-[12px] font-medium text-on-surface-variant';
 
   return (
-    <div className="p-8">
-      <div className="mb-8">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">Company Settings</h1>
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-primary text-2xl font-semibold tracking-tight">
+          Company Settings
+        </h1>
         <p className="text-on-surface-variant mt-1 text-[13px]">
           These details drive tax invoices, GST computation, and the financial-year document
           numbering. Keep them accurate.
@@ -116,11 +119,31 @@ export default function SettingsPage() {
       </div>
 
       {loading ? (
-        <p className="text-on-surface-variant text-[13px]">Loading…</p>
+        <div className="border-border bg-surface-container-low max-w-2xl rounded-xl border p-6">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div className="space-y-2 sm:col-span-2">
+              <Skeleton className="h-3 w-28" />
+              <Skeleton className="h-9 w-full rounded-lg" />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Skeleton className="h-3 w-32" />
+              <Skeleton className="h-20 w-full rounded-lg" />
+            </div>
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="space-y-2">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-9 w-full rounded-lg" />
+              </div>
+            ))}
+          </div>
+          <div className="mt-6 flex justify-end">
+            <Skeleton className="h-9 w-28 rounded-lg" />
+          </div>
+        </div>
       ) : (
         <form
           onSubmit={handleSubmit}
-          className="max-w-2xl rounded-xl border-[0.5px] border-[#333] bg-[#1c1c1c] p-6"
+          className="border-border bg-surface-container-low max-w-2xl rounded-xl border p-6"
         >
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div className="sm:col-span-2">
@@ -184,14 +207,16 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          {formError && <p className="mt-4 text-[13px] text-red-400">{formError}</p>}
-          {successMessage && <p className="mt-4 text-[13px] text-green-400">{successMessage}</p>}
+          {formError && <p className="text-status-error mt-4 text-[13px]">{formError}</p>}
+          {successMessage && (
+            <p className="text-status-success mt-4 text-[13px]">{successMessage}</p>
+          )}
 
           <div className="mt-6 flex justify-end">
             <button
               type="submit"
               disabled={isSubmitting}
-              className="text-primary rounded-lg border-[0.5px] border-[#444] bg-[#2a2a2a] px-5 py-2 text-[13px] font-medium transition-all hover:bg-[#333] disabled:opacity-50"
+              className="bg-primary text-on-primary hover:bg-primary/90 rounded-lg px-5 py-2 text-[13px] font-semibold transition-all disabled:opacity-50"
             >
               {isSubmitting ? 'Saving…' : 'Save Settings'}
             </button>
@@ -199,8 +224,8 @@ export default function SettingsPage() {
         </form>
       )}
 
-      <div className="mt-6 max-w-2xl rounded-xl border-[0.5px] border-[#333] bg-[#1c1c1c] p-6">
-        <h2 className="font-display text-lg font-semibold tracking-tight">
+      <div className="border-border bg-surface-container-low mt-6 max-w-2xl rounded-xl border p-6">
+        <h2 className="font-display text-primary text-lg font-semibold tracking-tight">
           Inquiry Ingestion Keys
         </h2>
         <p className="text-on-surface-variant mt-1 text-[13px]">
@@ -209,21 +234,23 @@ export default function SettingsPage() {
         </p>
         <a
           href="/settings/ingestion-keys"
-          className="text-primary mt-4 inline-block rounded-lg border-[0.5px] border-[#444] bg-[#2a2a2a] px-5 py-2 text-[13px] font-medium transition-all hover:bg-[#333]"
+          className="border-border bg-surface-container text-on-surface hover:bg-surface-container-high mt-4 inline-block rounded-lg border px-5 py-2 text-[13px] font-medium transition-all"
         >
           Manage Ingestion Keys
         </a>
       </div>
 
-      <div className="mt-6 max-w-2xl rounded-xl border-[0.5px] border-[#333] bg-[#1c1c1c] p-6">
-        <h2 className="font-display text-lg font-semibold tracking-tight">Public API Keys</h2>
+      <div className="border-border bg-surface-container-low mt-6 max-w-2xl rounded-xl border p-6">
+        <h2 className="font-display text-primary text-lg font-semibold tracking-tight">
+          Public API Keys
+        </h2>
         <p className="text-on-surface-variant mt-1 text-[13px]">
           Read-only API keys for the marketing website (gallery, and anything else exposed under
           /api/public/*).
         </p>
         <a
           href="/settings/public-api-keys"
-          className="text-primary mt-4 inline-block rounded-lg border-[0.5px] border-[#444] bg-[#2a2a2a] px-5 py-2 text-[13px] font-medium transition-all hover:bg-[#333]"
+          className="border-border bg-surface-container text-on-surface hover:bg-surface-container-high mt-4 inline-block rounded-lg border px-5 py-2 text-[13px] font-medium transition-all"
         >
           Manage Public API Keys
         </a>

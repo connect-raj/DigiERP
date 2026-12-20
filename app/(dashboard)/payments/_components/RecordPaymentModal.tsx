@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { Combobox } from '@/components/ui/Combobox';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
 type CustomerOption = { id: string; firmName: string };
@@ -196,7 +197,7 @@ export default function RecordPaymentModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
 
-      <div className="bg-surface-container animate-in zoom-in-95 relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border-[0.5px] border-[#333] shadow-2xl duration-200">
+      <div className="bg-surface-container-low border-border animate-in zoom-in-95 relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border shadow-2xl duration-200">
         <div className="border-outline-variant flex items-center justify-between border-b-[0.5px] p-6">
           <div className="flex items-center gap-3">
             <div className="bg-primary/20 text-primary flex h-10 w-10 items-center justify-center rounded-full">
@@ -234,19 +235,14 @@ export default function RecordPaymentModal({
                   <label className="font-label-caps text-label-caps text-on-surface-variant uppercase">
                     Customer *
                   </label>
-                  <select
-                    required
+                  <Combobox
+                    options={customers.map((c) => ({ value: c.id, label: c.firmName }))}
                     value={customerId}
-                    onChange={(e) => setCustomerId(e.target.value)}
-                    className="bg-surface-container-low border-outline-variant text-body-md text-primary focus:border-secondary w-full rounded-xl border-[0.5px] p-3.5 transition-colors outline-none"
-                  >
-                    <option value="">Select a customer</option>
-                    {customers.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.firmName}
-                      </option>
-                    ))}
-                  </select>
+                    onValueChange={setCustomerId}
+                    placeholder="Select a customer"
+                    searchPlaceholder="Search customers..."
+                    triggerClassName="h-11 rounded-xl"
+                  />
                 </div>
               )}
 
@@ -274,7 +270,7 @@ export default function RecordPaymentModal({
                     <div
                       key={m.value}
                       onClick={() => setMode(m.value)}
-                      className={`cursor-pointer rounded-xl border-[0.5px] p-3 text-center transition-all ${mode === m.value ? 'border-primary bg-primary/10 text-primary' : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-[#8e9192]'}`}
+                      className={`cursor-pointer rounded-xl border p-3 text-center transition-all ${mode === m.value ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-surface-container text-on-surface-variant hover:border-outline'}`}
                     >
                       <span className="material-symbols-outlined mb-1 text-[24px]">{m.icon}</span>
                       <p className="font-label-caps text-[11px] font-bold tracking-wider">
@@ -342,7 +338,7 @@ export default function RecordPaymentModal({
                   </div>
 
                   {/* Segmented allocation bar */}
-                  <div className="mb-2 h-2.5 w-full overflow-hidden rounded-full bg-[#222]">
+                  <div className="bg-surface-container-highest mb-2 h-2.5 w-full overflow-hidden rounded-full">
                     <div
                       className={`h-full ${overAllocated ? 'bg-error' : 'bg-secondary'}`}
                       style={{ width: `${allocatedPct}%` }}

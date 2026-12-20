@@ -6,6 +6,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import Pagination from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/DataTable';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ListToolbar } from '@/components/ui/ListToolbar';
 import { FormField, SelectInput, SubmitError, TextInput } from '@/components/ui/form';
@@ -39,6 +40,8 @@ export default function VendorsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string } | null>(null);
+  const [deletingVendor, setDeletingVendor] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
@@ -179,33 +182,31 @@ export default function VendorsPage() {
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (
-      !window.confirm(
-        `Are you sure you want to delete the vendor "${name}"? This action cannot be undone.`
-      )
-    ) {
-      return;
-    }
+  const handleDelete = (id: string, name: string) => {
+    setConfirmDelete({ id, name });
+  };
 
+  const confirmDeleteVendor = async () => {
+    if (!confirmDelete) return;
     try {
-      setLoading(true);
-      const res = await fetch(`/api/vendors/${id}`, {
+      setDeletingVendor(true);
+      const res = await fetch(`/api/vendors/${confirmDelete.id}`, {
         method: 'DELETE',
       });
 
       if (res.ok) {
         showSuccessToast('Vendor deleted');
+        setConfirmDelete(null);
         fetchVendors();
       } else {
         const error = await res.json();
         showErrorToast(error, 'Failed to delete vendor');
-        setLoading(false);
       }
     } catch (error) {
       console.error('Failed to delete vendor', error);
       showErrorToast(error, 'Failed to delete vendor');
-      setLoading(false);
+    } finally {
+      setDeletingVendor(false);
     }
   };
 
@@ -340,6 +341,18 @@ export default function VendorsPage() {
         getRowId={(v) => v.id}
         loading={loading}
         onRowClick={(v) => router.push(`/vendors/${v.id}`)}
+        exportConfig={{
+          filename: 'vendors',
+          sheetName: 'Vendors',
+          columns: [
+            { header: 'Name', accessor: (v) => v.name },
+            { header: 'Contact Person', accessor: (v) => v.contactPerson ?? '' },
+            { header: 'Phone', accessor: (v) => v.phone ?? '' },
+            { header: 'Email', accessor: (v) => v.email ?? '' },
+            { header: 'GSTIN', accessor: (v) => v.gstin ?? '' },
+            { header: 'Status', accessor: (v) => (v.isActive ? 'Active' : 'Inactive') },
+          ],
+        }}
         emptyState={
           <EmptyState
             icon={<span className="material-symbols-outlined text-[40px]">factory</span>}
@@ -471,6 +484,23 @@ export default function VendorsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDelete(null);
+        }}
+        title="Delete vendor?"
+        description={
+          <>
+            Are you sure you want to delete <strong>{confirmDelete?.name}</strong>? This action
+            cannot be undone.
+          </>
+        }
+        confirmLabel="Delete"
+        loading={deletingVendor}
+        onConfirm={confirmDeleteVendor}
+      />
     </div>
   );
 }

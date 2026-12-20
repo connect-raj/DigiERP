@@ -18,9 +18,6 @@ interface SalesChartProps {
   period: DashboardPeriod;
 }
 
-const LINE_COLOR = '#adc6ff';
-const GRID_COLOR = '#333333';
-const AXIS_COLOR = '#8e9192';
 const MONTH_NAMES = [
   'Jan',
   'Feb',
@@ -65,11 +62,13 @@ function SalesTooltip({ active, payload, label }: TooltipContentProps) {
   if (typeof value !== 'number') return null;
 
   return (
-    <div className="bg-surface-container-high border-outline-variant rounded-md border-[0.5px] px-3 py-2 shadow-lg">
+    <div className="bg-popover border-border rounded-lg border px-3 py-2 shadow-lg">
       <p className="text-on-surface-variant mb-1 text-[11px]">{label}</p>
       <div className="flex items-center gap-2">
-        <span className="h-[2px] w-3 shrink-0" style={{ backgroundColor: LINE_COLOR }} />
-        <span className="text-on-surface text-sm font-semibold">{formatInr(value)}</span>
+        <span className="bg-accent-cyan h-[2px] w-3 shrink-0" />
+        <span className="text-on-surface font-mono text-sm font-semibold tabular-nums">
+          {formatInr(value)}
+        </span>
       </div>
     </div>
   );
@@ -92,26 +91,26 @@ export default function SalesChart({ data, period }: SalesChartProps) {
       <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <defs>
           <linearGradient id="salesAreaFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={LINE_COLOR} stopOpacity={0.1} />
-            <stop offset="100%" stopColor={LINE_COLOR} stopOpacity={0} />
+            <stop offset="0%" stopColor="var(--chart-line)" stopOpacity={0.18} />
+            <stop offset="100%" stopColor="var(--chart-line)" stopOpacity={0} />
           </linearGradient>
         </defs>
-        <CartesianGrid vertical={false} stroke={GRID_COLOR} />
+        <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="3 3" />
         <XAxis
           dataKey="label"
           tickFormatter={(label: string) => formatTick(label, period)}
-          tick={{ fill: AXIS_COLOR, fontSize: 11 }}
-          axisLine={{ stroke: GRID_COLOR }}
+          tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}
+          axisLine={{ stroke: 'var(--chart-grid)' }}
           tickLine={false}
         />
         <YAxis
           tickFormatter={formatCompactInr}
-          tick={{ fill: AXIS_COLOR, fontSize: 11 }}
+          tick={{ fill: 'var(--chart-axis)', fontSize: 11 }}
           axisLine={false}
           tickLine={false}
           width={48}
         />
-        <Tooltip content={SalesTooltip} cursor={{ stroke: GRID_COLOR, strokeWidth: 1 }} />
+        <Tooltip content={SalesTooltip} cursor={{ stroke: 'var(--chart-grid)', strokeWidth: 1 }} />
         <Area
           type="monotone"
           dataKey="amount"
@@ -122,10 +121,15 @@ export default function SalesChart({ data, period }: SalesChartProps) {
         <Line
           type="monotone"
           dataKey="amount"
-          stroke={LINE_COLOR}
+          stroke="var(--chart-line)"
           strokeWidth={2}
           dot={false}
-          activeDot={{ r: 4, fill: LINE_COLOR, stroke: '#1c1b1b', strokeWidth: 2 }}
+          activeDot={{
+            r: 4,
+            fill: 'var(--chart-line)',
+            stroke: 'var(--chart-dot-stroke)',
+            strokeWidth: 2,
+          }}
           isAnimationActive={false}
         />
       </ComposedChart>

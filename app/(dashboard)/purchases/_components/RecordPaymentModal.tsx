@@ -65,7 +65,7 @@ export default function RecordPaymentModal({
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
 
       {/* Modal Content */}
-      <div className="bg-surface-container animate-in zoom-in-95 relative w-full max-w-lg overflow-hidden rounded-2xl border-[0.5px] border-[#333] shadow-2xl duration-200">
+      <div className="bg-surface-container-low border-border animate-in zoom-in-95 relative w-full max-w-lg overflow-hidden rounded-2xl border shadow-2xl duration-200">
         {/* Modal Header */}
         <div className="border-outline-variant flex items-center justify-between border-b-[0.5px] p-6">
           <div className="flex items-center gap-3">
@@ -128,7 +128,7 @@ export default function RecordPaymentModal({
                     <div
                       key={m}
                       onClick={() => setMode(m)}
-                      className={`cursor-pointer rounded-xl border-[0.5px] p-3 text-center transition-all ${mode === m ? 'border-primary bg-primary/10 text-primary' : 'border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-[#8e9192]'}`}
+                      className={`cursor-pointer rounded-xl border p-3 text-center transition-all ${mode === m ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-surface-container text-on-surface-variant hover:border-outline'}`}
                     >
                       <span className="material-symbols-outlined mb-1 text-[24px]">
                         {m === 'BANK_TRANSFER'

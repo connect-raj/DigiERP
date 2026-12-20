@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { FormField, SelectInput, SubmitError, TextInput } from '@/components/ui/form';
 import { Button } from '@/components/ui/button';
+import { FormPageSkeleton } from '@/components/ui/Skeleton';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
 type Kind = 'INK' | 'MACHINE' | 'SPARE_PART';
@@ -125,10 +126,7 @@ export default function ProductLineForm({ lineId }: { lineId?: string }) {
     loadLine();
   }, [lineId]);
 
-  const selectedRole = useMemo(
-    () => lineRoles.find((r) => r.id === roleId),
-    [lineRoles, roleId]
-  );
+  const selectedRole = useMemo(() => lineRoles.find((r) => r.id === roleId), [lineRoles, roleId]);
   const colourSetRequired = kind === 'INK' && !!selectedRole?.usesColours;
 
   const togglePrinthead = (id: string) => {
@@ -206,16 +204,7 @@ export default function ProductLineForm({ lineId }: { lineId?: string }) {
   };
 
   if (loading) {
-    return (
-      <div className="text-on-surface-variant flex h-full items-center justify-center p-12">
-        <div className="flex flex-col items-center gap-2">
-          <span className="material-symbols-outlined text-secondary animate-spin text-[32px]">
-            progress_activity
-          </span>
-          <span>Loading form data...</span>
-        </div>
-      </div>
-    );
+    return <FormPageSkeleton sections={2} fieldsPerSection={4} />;
   }
 
   return (
@@ -223,7 +212,7 @@ export default function ProductLineForm({ lineId }: { lineId?: string }) {
       <div className="flex items-center gap-4">
         <button
           onClick={() => router.back()}
-          className="bg-surface-container border-outline-variant flex h-9 w-9 items-center justify-center rounded-lg border-[0.5px] transition-colors hover:bg-[#252525]"
+          className="bg-surface-container border-border hover:bg-surface-container-high flex h-9 w-9 items-center justify-center rounded-lg border transition-colors"
         >
           <span className="material-symbols-outlined text-[20px]">arrow_back</span>
         </button>
@@ -251,7 +240,7 @@ export default function ProductLineForm({ lineId }: { lineId?: string }) {
                 className={`cursor-pointer rounded-lg border-[0.5px] px-4 py-2 text-sm font-medium transition-colors ${
                   kind === k
                     ? 'border-secondary bg-secondary/15 text-secondary'
-                    : 'border-outline-variant text-on-surface-variant hover:bg-[#252525]'
+                    : 'border-border text-on-surface-variant hover:bg-surface-container-high'
                 }`}
               >
                 <input
@@ -400,7 +389,7 @@ export default function ProductLineForm({ lineId }: { lineId?: string }) {
                       className={`cursor-pointer rounded-lg border-[0.5px] px-3 py-1.5 text-sm transition-colors ${
                         printheadIds.includes(p.id)
                           ? 'border-secondary bg-secondary/15 text-secondary'
-                          : 'border-outline-variant text-on-surface-variant hover:bg-[#252525]'
+                          : 'border-border text-on-surface-variant hover:bg-surface-container-high'
                       }`}
                     >
                       <input
@@ -450,10 +439,7 @@ export default function ProductLineForm({ lineId }: { lineId?: string }) {
                   ))}
                 </SelectInput>
               </FormField>
-              <FormField
-                label="Printheads"
-                className="md:col-span-2"
-              >
+              <FormField label="Printheads" className="md:col-span-2">
                 <div className="flex flex-wrap gap-2">
                   {printheads.map((p) => (
                     <label
@@ -461,7 +447,7 @@ export default function ProductLineForm({ lineId }: { lineId?: string }) {
                       className={`cursor-pointer rounded-lg border-[0.5px] px-3 py-1.5 text-sm transition-colors ${
                         printheadIds.includes(p.id)
                           ? 'border-secondary bg-secondary/15 text-secondary'
-                          : 'border-outline-variant text-on-surface-variant hover:bg-[#252525]'
+                          : 'border-border text-on-surface-variant hover:bg-surface-container-high'
                       }`}
                     >
                       <input
@@ -482,10 +468,10 @@ export default function ProductLineForm({ lineId }: { lineId?: string }) {
           </div>
         )}
 
-        <div className="fixed right-0 bottom-0 left-[260px] z-40 flex items-center justify-end gap-4 border-t border-[#2e2e2e] bg-[#1e1e1e] px-10 py-4 shadow-2xl">
+        <div className="border-border bg-surface-container-low/95 fixed right-0 bottom-0 left-0 z-40 flex items-center justify-end gap-4 border-t px-4 py-3.5 shadow-2xl backdrop-blur-md sm:px-6 lg:left-[var(--sidebar-width,248px)] lg:px-8">
           <Link
             href="/product-lines"
-            className="border-outline-variant text-on-surface text-body-md rounded-lg border-[0.5px] px-5 py-2 font-semibold transition-colors hover:bg-[#252525]"
+            className="border-border text-on-surface text-body-md hover:bg-surface-container-high rounded-lg border px-5 py-2 font-semibold transition-colors"
           >
             Cancel
           </Link>

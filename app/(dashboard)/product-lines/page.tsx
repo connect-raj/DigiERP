@@ -6,6 +6,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import Pagination from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/DataTable';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ListToolbar, FilterSelect } from '@/components/ui/ListToolbar';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
@@ -40,6 +41,8 @@ export default function ProductLinesPage() {
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string } | null>(null);
+  const [deletingLine, setDeletingLine] = useState(false);
 
   const fetchLines = async () => {
     try {
@@ -89,30 +92,28 @@ export default function ProductLinesPage() {
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (
-      !window.confirm(
-        `Are you sure you want to delete the product line "${name}"? This action cannot be undone.`
-      )
-    ) {
-      return;
-    }
+  const handleDelete = (id: string, name: string) => {
+    setConfirmDelete({ id, name });
+  };
 
+  const confirmDeleteLine = async () => {
+    if (!confirmDelete) return;
     try {
-      setLoading(true);
-      const res = await fetch(`/api/product-lines/${id}`, { method: 'DELETE' });
+      setDeletingLine(true);
+      const res = await fetch(`/api/product-lines/${confirmDelete.id}`, { method: 'DELETE' });
       if (res.ok) {
         showSuccessToast('Product line deleted');
+        setConfirmDelete(null);
         fetchLines();
       } else {
         const error = await res.json();
         showErrorToast(error, 'Failed to delete product line');
-        setLoading(false);
       }
     } catch (error) {
       console.error('Failed to delete product line', error);
       showErrorToast(error, 'Failed to delete product line');
-      setLoading(false);
+    } finally {
+      setDeletingLine(false);
     }
   };
 
@@ -153,7 +154,8 @@ export default function ProductLinesPage() {
         id: 'brand',
         accessorFn: (l) => l.brand?.name ?? '',
         header: 'Brand',
-        cell: ({ row }) => row.original.brand?.name ?? <span className="text-on-surface-variant/50">—</span>,
+        cell: ({ row }) =>
+          row.original.brand?.name ?? <span className="text-on-surface-variant/50">—</span>,
       },
       {
         id: 'technology',
@@ -166,7 +168,8 @@ export default function ProductLinesPage() {
         id: 'role',
         accessorFn: (l) => l.role?.name ?? '',
         header: 'Role',
-        cell: ({ row }) => row.original.role?.name ?? <span className="text-on-surface-variant/50">—</span>,
+        cell: ({ row }) =>
+          row.original.role?.name ?? <span className="text-on-surface-variant/50">—</span>,
       },
       {
         id: 'taxClass',
@@ -290,6 +293,23 @@ export default function ProductLinesPage() {
             />
           )
         }
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDelete(null);
+        }}
+        title="Delete product line?"
+        description={
+          <>
+            Are you sure you want to delete <strong>{confirmDelete?.name}</strong>? This action
+            cannot be undone.
+          </>
+        }
+        confirmLabel="Delete"
+        loading={deletingLine}
+        onConfirm={confirmDeleteLine}
       />
     </div>
   );

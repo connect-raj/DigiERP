@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { TextInput } from '@/components/ui/form';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { TableRowsSkeleton } from '@/components/ui/Skeleton';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
 type ApplicationType = {
@@ -20,6 +22,7 @@ export default function GalleryApplicationTypesPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmType, setConfirmType] = useState<ApplicationType | null>(null);
 
   const fetchTypes = async () => {
     try {
@@ -68,11 +71,15 @@ export default function GalleryApplicationTypesPage() {
     }
   };
 
-  const handleDelete = async (type: ApplicationType) => {
-    if (!window.confirm(`Delete the application type "${type.name}"?`)) return;
+  const handleDelete = (type: ApplicationType) => {
+    setConfirmType(type);
+  };
+
+  const confirmDeleteType = async () => {
+    if (!confirmType) return;
     try {
-      setDeletingId(type.id);
-      const res = await fetch(`/api/gallery-application-types/${type.id}`, {
+      setDeletingId(confirmType.id);
+      const res = await fetch(`/api/gallery-application-types/${confirmType.id}`, {
         method: 'DELETE',
       });
       const data = await res.json();
@@ -81,6 +88,7 @@ export default function GalleryApplicationTypesPage() {
         return;
       }
       showSuccessToast('Application type deleted');
+      setConfirmType(null);
       fetchTypes();
     } catch (error) {
       console.error('Failed to delete application type', error);
@@ -91,11 +99,11 @@ export default function GalleryApplicationTypesPage() {
   };
 
   return (
-    <div className="p-8">
-      <div className="mb-8 flex items-center gap-4">
+    <div className="space-y-6">
+      <div className="flex items-center gap-4">
         <Link
           href="/gallery"
-          className="bg-surface-container border-outline-variant flex h-9 w-9 items-center justify-center rounded-lg border-[0.5px] transition-colors hover:bg-[#252525]"
+          className="bg-surface-container border-border hover:bg-surface-container-high flex h-9 w-9 items-center justify-center rounded-lg border transition-colors"
         >
           <span className="material-symbols-outlined text-[20px]">arrow_back</span>
         </Link>
@@ -130,7 +138,15 @@ export default function GalleryApplicationTypesPage() {
         {formError && <p className="text-status-error mt-3 text-xs">{formError}</p>}
       </form>
 
-      {!loading && types.length === 0 ? (
+      {loading ? (
+        <div className="border-border bg-surface-container-low max-w-lg overflow-hidden rounded-xl border">
+          <table className="w-full border-collapse text-left">
+            <tbody className="divide-border divide-y">
+              <TableRowsSkeleton rows={5} cols={3} />
+            </tbody>
+          </table>
+        </div>
+      ) : types.length === 0 ? (
         <EmptyState
           icon={<span className="material-symbols-outlined text-[32px]">sell</span>}
           title="No application types yet"
@@ -161,6 +177,22 @@ export default function GalleryApplicationTypesPage() {
           </table>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmType)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmType(null);
+        }}
+        title="Delete application type?"
+        description={
+          <>
+            Are you sure you want to delete <strong>{confirmType?.name}</strong>?
+          </>
+        }
+        confirmLabel="Delete"
+        loading={Boolean(confirmType && deletingId === confirmType.id)}
+        onConfirm={confirmDeleteType}
+      />
     </div>
   );
 }

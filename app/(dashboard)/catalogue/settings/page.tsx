@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import Pagination from '@/components/ui/Pagination';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { TableRowsSkeleton } from '@/components/ui/Skeleton';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
 const PAGE_LIMIT = 20;
@@ -121,7 +123,9 @@ function renderExtraCells(extra: ExtraKind, item: LookupItem): React.ReactNode[]
         item.gstRate !== undefined && item.gstRate !== null ? `${item.gstRate}%` : '—',
       ];
     case 'dropSizePl':
-      return [item.dropSizePl !== undefined && item.dropSizePl !== null ? String(item.dropSizePl) : '—'];
+      return [
+        item.dropSizePl !== undefined && item.dropSizePl !== null ? String(item.dropSizePl) : '—',
+      ];
     case 'colourIds':
       return [(item.colours ?? []).map((c) => c.colour.name).join(', ') || '—'];
     default:
@@ -135,6 +139,8 @@ export default function CatalogueSettingsPage() {
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<LookupItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [confirmDelete, setConfirmDelete] = useState<LookupItem | null>(null);
+  const [deletingItem, setDeletingItem] = useState(false);
   const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
   const [allColours, setAllColours] = useState<ColourRef[]>([]);
   const [colourToAdd, setColourToAdd] = useState('');
@@ -250,42 +256,46 @@ export default function CatalogueSettingsPage() {
       } else {
         const error = await res.json();
         setSubmitError(error.error?.message ?? error.message ?? 'Failed to save.');
-        showErrorToast(error, `Failed to ${editingId ? 'update' : 'create'} ${tab.label.toLowerCase()}`);
+        showErrorToast(
+          error,
+          `Failed to ${editingId ? 'update' : 'create'} ${tab.label.toLowerCase()}`
+        );
       }
     } catch (error) {
       console.error(`Failed to ${editingId ? 'update' : 'create'} ${tab.label}`, error);
       setSubmitError(`Failed to ${editingId ? 'update' : 'create'}.`);
-      showErrorToast(error, `Failed to ${editingId ? 'update' : 'create'} ${tab.label.toLowerCase()}`);
+      showErrorToast(
+        error,
+        `Failed to ${editingId ? 'update' : 'create'} ${tab.label.toLowerCase()}`
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleDelete = async (item: LookupItem) => {
-    if (
-      !window.confirm(
-        `Are you sure you want to delete "${item.name}"? This action cannot be undone.`
-      )
-    ) {
-      return;
-    }
+  const handleDelete = (item: LookupItem) => {
+    setConfirmDelete(item);
+  };
 
+  const confirmDeleteItem = async () => {
+    if (!confirmDelete) return;
     try {
-      setLoading(true);
-      const res = await fetch(`${tab.apiPath}/${item.id}`, { method: 'DELETE' });
+      setDeletingItem(true);
+      const res = await fetch(`${tab.apiPath}/${confirmDelete.id}`, { method: 'DELETE' });
 
       if (res.ok) {
         showSuccessToast(`${tab.label.replace(/s$/, '')} deleted`);
+        setConfirmDelete(null);
         fetchItems();
       } else {
         const error = await res.json();
         showErrorToast(error, 'Failed to delete');
-        setLoading(false);
       }
     } catch (error) {
       console.error(`Failed to delete`, error);
       showErrorToast(error, 'Failed to delete');
-      setLoading(false);
+    } finally {
+      setDeletingItem(false);
     }
   };
 
@@ -342,7 +352,7 @@ export default function CatalogueSettingsPage() {
       </div>
 
       {/* Tab Strip */}
-      <div className="flex flex-wrap gap-2 border-b-[0.5px] border-[#333] pb-2">
+      <div className="border-border flex flex-wrap gap-2 border-b pb-2">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -350,7 +360,7 @@ export default function CatalogueSettingsPage() {
             className={`font-body-md rounded-lg px-4 py-2 text-[13px] font-semibold transition-colors ${
               activeTab === t.key
                 ? 'bg-primary text-on-primary'
-                : 'text-on-surface-variant hover:bg-[#252525]'
+                : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface'
             }`}
           >
             {t.label}
@@ -359,10 +369,12 @@ export default function CatalogueSettingsPage() {
       </div>
 
       {/* Search */}
-      <div className="flex h-[52px] items-center rounded-xl border-[0.5px] border-[#333] bg-[#1c1c1c] p-1 transition-colors focus-within:border-[#555] md:w-1/2">
-        <span className="material-symbols-outlined px-3 text-[#8e9192]">search</span>
+      <div className="border-border bg-surface-container-low focus-within:border-ring flex h-10 items-center rounded-lg border p-1 transition-colors md:w-1/2">
+        <span className="material-symbols-outlined text-on-surface-variant px-2.5 text-[20px]">
+          search
+        </span>
         <input
-          className="text-on-surface font-body-md h-full w-full border-none bg-transparent p-0 text-[13px] placeholder:text-[#8e9192] focus:ring-0"
+          className="text-on-surface font-body-md placeholder:text-on-surface-variant h-full w-full border-none bg-transparent p-0 text-[13px] focus:ring-0 focus:outline-none"
           placeholder={`Search ${tab.label.toLowerCase()} by name...`}
           type="text"
           value={search}
@@ -371,39 +383,35 @@ export default function CatalogueSettingsPage() {
       </div>
 
       {/* Table */}
-      <div className="flex flex-col overflow-hidden rounded-xl border-[0.5px] border-[#333] bg-[#1c1c1c]">
+      <div className="border-border bg-surface-container-low flex flex-col overflow-hidden rounded-xl border">
         <table className="w-full border-collapse text-left">
           <thead>
-            <tr className="border-b-[0.5px] border-[#333] bg-[#222]">
-              <th className="font-label-caps text-label-caps text-outline px-6 py-4 tracking-wider uppercase">
+            <tr className="border-border bg-surface-container-high border-b">
+              <th className="font-label-caps text-label-caps text-on-surface-variant px-5 py-3 tracking-wider uppercase">
                 Name
               </th>
               {extraLabels.map((label) => (
                 <th
                   key={label}
-                  className="font-label-caps text-label-caps text-outline px-6 py-4 tracking-wider uppercase"
+                  className="font-label-caps text-label-caps text-on-surface-variant px-5 py-3 tracking-wider uppercase"
                 >
                   {label}
                 </th>
               ))}
-              <th className="font-label-caps text-label-caps text-outline px-6 py-4 text-right tracking-wider uppercase">
+              <th className="font-label-caps text-label-caps text-on-surface-variant px-5 py-3 text-right tracking-wider uppercase">
                 Sort Order
               </th>
-              <th className="font-label-caps text-label-caps text-outline px-6 py-4 text-right tracking-wider uppercase">
+              <th className="font-label-caps text-label-caps text-on-surface-variant px-5 py-3 text-right tracking-wider uppercase">
                 Status
               </th>
-              <th className="font-label-caps text-label-caps text-outline px-6 py-4 text-right tracking-wider uppercase">
+              <th className="font-label-caps text-label-caps text-on-surface-variant px-5 py-3 text-right tracking-wider uppercase">
                 Actions
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y-[0.5px] divide-[#333]">
+          <tbody className="divide-border divide-y">
             {loading ? (
-              <tr>
-                <td colSpan={colSpan} className="text-on-surface-variant px-6 py-8 text-center">
-                  Loading {tab.label.toLowerCase()}...
-                </td>
-              </tr>
+              <TableRowsSkeleton rows={6} cols={colSpan} />
             ) : items.length === 0 ? (
               <tr>
                 <td colSpan={colSpan} className="text-on-surface-variant px-6 py-8 text-center">
@@ -412,13 +420,10 @@ export default function CatalogueSettingsPage() {
               </tr>
             ) : (
               items.map((item) => (
-                <tr key={item.id} className="group transition-colors hover:bg-[#252525]">
+                <tr key={item.id} className="group hover:bg-surface-container transition-colors">
                   <td className="text-primary px-6 py-4 font-semibold">{item.name}</td>
                   {renderExtraCells(tab.extra, item).map((cell, idx) => (
-                    <td
-                      key={idx}
-                      className="font-data-tabular text-on-surface-variant px-6 py-4"
-                    >
+                    <td key={idx} className="font-data-tabular text-on-surface-variant px-6 py-4">
                       {cell}
                     </td>
                   ))}
@@ -428,9 +433,7 @@ export default function CatalogueSettingsPage() {
                   <td className="px-6 py-4 text-right">
                     <span
                       className={`rounded px-2 py-1 text-[12px] ${
-                        item.isActive
-                          ? 'bg-secondary/15 text-secondary'
-                          : 'bg-error/15 text-error'
+                        item.isActive ? 'bg-secondary/15 text-secondary' : 'bg-error/15 text-error'
                       }`}
                     >
                       {item.isActive ? 'Active' : 'Inactive'}
@@ -477,10 +480,12 @@ export default function CatalogueSettingsPage() {
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => setIsModalOpen(false)}
           ></div>
-          <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border-[0.5px] border-[#444] bg-[#1c1c1c] p-6 shadow-2xl">
+          <div className="border-border bg-surface-container-low relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border p-6 shadow-2xl">
             <div className="mb-6 flex items-center justify-between">
               <h3 className="font-headline-md text-headline-md text-primary">
-                {editingId ? `Edit ${tab.label.replace(/s$/, '')}` : `Add New ${tab.label.replace(/s$/, '')}`}
+                {editingId
+                  ? `Edit ${tab.label.replace(/s$/, '')}`
+                  : `Add New ${tab.label.replace(/s$/, '')}`}
               </h3>
               <button
                 className="material-symbols-outlined text-outline hover:text-primary"
@@ -491,7 +496,7 @@ export default function CatalogueSettingsPage() {
             </div>
             <form className="space-y-4" onSubmit={handleSubmit}>
               {submitError && (
-                <div className="bg-error/10 text-error rounded-lg border-[0.5px] border-error/30 p-3 text-[13px]">
+                <div className="bg-error/10 text-error border-error/30 rounded-lg border-[0.5px] p-3 text-[13px]">
                   {submitError}
                 </div>
               )}
@@ -501,7 +506,7 @@ export default function CatalogueSettingsPage() {
                   Name
                 </label>
                 <input
-                  className="text-body-md text-primary focus:border-secondary-container w-full rounded-lg border-[0.5px] border-[#333] bg-[#141313] p-3 outline-none"
+                  className="text-body-md text-on-surface border-border bg-surface-container focus:border-ring w-full rounded-lg border p-3 outline-none"
                   placeholder={`e.g. ${tab.label.replace(/s$/, '')} name`}
                   type="text"
                   value={form.name}
@@ -511,7 +516,7 @@ export default function CatalogueSettingsPage() {
               </div>
 
               {tab.extra === 'usesColours' && (
-                <label className="flex items-center gap-2 text-[13px] text-on-surface-variant">
+                <label className="text-on-surface-variant flex items-center gap-2 text-[13px]">
                   <input
                     type="checkbox"
                     checked={form.usesColours}
@@ -530,7 +535,7 @@ export default function CatalogueSettingsPage() {
                     {PRODUCT_KINDS.map((kind) => (
                       <label
                         key={kind}
-                        className="flex items-center gap-2 text-[13px] text-on-surface-variant"
+                        className="text-on-surface-variant flex items-center gap-2 text-[13px]"
                       >
                         <input
                           type="checkbox"
@@ -551,7 +556,7 @@ export default function CatalogueSettingsPage() {
                       HSN Code
                     </label>
                     <input
-                      className="text-body-md text-primary focus:border-secondary-container w-full rounded-lg border-[0.5px] border-[#333] bg-[#141313] p-3 outline-none"
+                      className="text-body-md text-on-surface border-border bg-surface-container focus:border-ring w-full rounded-lg border p-3 outline-none"
                       type="text"
                       value={form.hsnCode}
                       onChange={(e) => setForm({ ...form, hsnCode: e.target.value })}
@@ -562,7 +567,7 @@ export default function CatalogueSettingsPage() {
                       GST Rate (%)
                     </label>
                     <input
-                      className="text-body-md text-primary focus:border-secondary-container w-full rounded-lg border-[0.5px] border-[#333] bg-[#141313] p-3 outline-none"
+                      className="text-body-md text-on-surface border-border bg-surface-container focus:border-ring w-full rounded-lg border p-3 outline-none"
                       type="number"
                       min="0"
                       max="100"
@@ -581,7 +586,7 @@ export default function CatalogueSettingsPage() {
                     Drop Size (pl)
                   </label>
                   <input
-                    className="text-body-md text-primary focus:border-secondary-container w-full rounded-lg border-[0.5px] border-[#333] bg-[#141313] p-3 outline-none"
+                    className="text-body-md text-on-surface border-border bg-surface-container focus:border-ring w-full rounded-lg border p-3 outline-none"
                     type="number"
                     step="0.01"
                     value={form.dropSizePl}
@@ -597,7 +602,7 @@ export default function CatalogueSettingsPage() {
                   </label>
                   <div className="mb-2 flex gap-2">
                     <select
-                      className="text-body-md text-primary w-full rounded-lg border-[0.5px] border-[#333] bg-[#141313] p-2 outline-none"
+                      className="text-body-md text-on-surface border-border bg-surface-container w-full rounded-lg border p-2 outline-none"
                       value={colourToAdd}
                       onChange={(e) => setColourToAdd(e.target.value)}
                     >
@@ -613,19 +618,22 @@ export default function CatalogueSettingsPage() {
                     <button
                       type="button"
                       onClick={addColour}
-                      className="text-primary rounded-lg border-[0.5px] border-[#444] px-3 py-2 text-[13px] font-semibold hover:bg-[#252525]"
+                      className="text-on-surface border-border hover:bg-surface-container-high rounded-lg border px-3 py-2 text-[13px] font-semibold"
                     >
                       Add
                     </button>
                   </div>
-                  <ul className="divide-y-[0.5px] divide-[#333] rounded-lg border-[0.5px] border-[#333]">
+                  <ul className="divide-border border-border divide-y rounded-lg border">
                     {form.colourIds.length === 0 && (
                       <li className="text-on-surface-variant px-3 py-2 text-[13px]">
                         No colours selected.
                       </li>
                     )}
                     {form.colourIds.map((id, index) => (
-                      <li key={id} className="flex items-center justify-between px-3 py-2 text-[13px]">
+                      <li
+                        key={id}
+                        className="flex items-center justify-between px-3 py-2 text-[13px]"
+                      >
                         <span className="text-on-surface">
                           {index + 1}. {colourNameById.get(id) ?? id}
                         </span>
@@ -673,7 +681,7 @@ export default function CatalogueSettingsPage() {
                     Sort Order
                   </label>
                   <input
-                    className="text-body-md text-primary focus:border-secondary-container w-full rounded-lg border-[0.5px] border-[#333] bg-[#141313] p-3 outline-none"
+                    className="text-body-md text-on-surface border-border bg-surface-container focus:border-ring w-full rounded-lg border p-3 outline-none"
                     type="number"
                     value={form.sortOrder}
                     onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
@@ -684,7 +692,7 @@ export default function CatalogueSettingsPage() {
                     Status
                   </label>
                   <select
-                    className="text-body-md text-primary focus:border-secondary-container w-full appearance-none rounded-lg border-[0.5px] border-[#333] bg-[#141313] p-3 outline-none"
+                    className="text-body-md text-on-surface border-border bg-surface-container focus:border-ring w-full appearance-none rounded-lg border p-3 outline-none"
                     value={form.isActive.toString()}
                     onChange={(e) => setForm({ ...form, isActive: e.target.value === 'true' })}
                   >
@@ -694,9 +702,9 @@ export default function CatalogueSettingsPage() {
                 </div>
               </div>
 
-              <div className="mt-6 flex gap-4 border-t-[0.5px] border-[#333] pt-4">
+              <div className="border-border mt-6 flex gap-4 border-t pt-4">
                 <button
-                  className="text-primary flex-1 rounded-lg border-[0.5px] border-[#444] py-2.5 font-semibold transition-all hover:bg-[#252525]"
+                  className="text-on-surface border-border hover:bg-surface-container-high flex-1 rounded-lg border py-2.5 font-semibold transition-all"
                   onClick={() => setIsModalOpen(false)}
                   type="button"
                   disabled={isSubmitting}
@@ -715,6 +723,23 @@ export default function CatalogueSettingsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDelete(null);
+        }}
+        title={`Delete ${tab.label.replace(/s$/, '')}?`}
+        description={
+          <>
+            Are you sure you want to delete <strong>{confirmDelete?.name}</strong>? This action
+            cannot be undone.
+          </>
+        }
+        confirmLabel="Delete"
+        loading={deletingItem}
+        onConfirm={confirmDeleteItem}
+      />
     </div>
   );
 }

@@ -6,9 +6,11 @@ import Link from 'next/link';
 import type { ColumnDef } from '@tanstack/react-table';
 import Pagination from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/Combobox';
 import { DataTable } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { ListToolbar, FilterSelect } from '@/components/ui/ListToolbar';
+import { ListToolbar, FilterSelect, type ActiveFilterChip } from '@/components/ui/ListToolbar';
+import { TableCardSkeleton } from '@/components/ui/Skeleton';
 import { StatusPill, type Status } from '@/components/ui/StatusPill';
 import { showErrorToast } from '@/lib/toast';
 
@@ -200,6 +202,21 @@ function PurchasesContent() {
     []
   );
 
+  const activeFilters: ActiveFilterChip[] = [
+    ...(statusFilter !== 'All'
+      ? [{ key: 'status', label: `Status: ${statusFilter}`, onClear: () => setStatusFilter('All') }]
+      : []),
+    ...(vendorFilter !== 'All'
+      ? [
+          {
+            key: 'vendor',
+            label: `Vendor: ${vendors.find((v) => v.id === vendorFilter)?.name ?? 'Selected'}`,
+            onClear: () => setVendorFilter('All'),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="flex min-h-full flex-col gap-6">
       <ListToolbar
@@ -215,14 +232,16 @@ function PurchasesContent() {
                 </option>
               ))}
             </FilterSelect>
-            <FilterSelect value={vendorFilter} onChange={(e) => setVendorFilter(e.target.value)}>
-              <option value="All">All Vendors</option>
-              {vendors.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </FilterSelect>
+            <Combobox
+              options={vendors.map((v) => ({ value: v.id, label: v.name }))}
+              value={vendorFilter}
+              onValueChange={setVendorFilter}
+              resetValue="All"
+              resetLabel="All Vendors"
+              placeholder="All Vendors"
+              searchPlaceholder="Search vendors..."
+              className="w-full sm:w-[210px]"
+            />
           </>
         }
         actions={
@@ -233,6 +252,12 @@ function PurchasesContent() {
             </Link>
           </Button>
         }
+        activeFilters={activeFilters}
+        onClearAll={() => {
+          setSearch('');
+          setStatusFilter('All');
+          setVendorFilter('All');
+        }}
       />
 
       {/* Stats */}
@@ -275,6 +300,18 @@ function PurchasesContent() {
         getRowId={(p) => p.id}
         loading={loading}
         onRowClick={(p) => router.push(`/purchases/${p.id}`)}
+        exportConfig={{
+          filename: 'purchases',
+          sheetName: 'Purchases',
+          columns: [
+            { header: 'Purchase No', accessor: (p) => p.purchaseNo },
+            { header: 'Date', accessor: (p) => formatDate(p.date) },
+            { header: 'Vendor', accessor: (p) => p.vendor?.name ?? '' },
+            { header: 'Total Amount', accessor: (p) => Number(p.totalAmount) },
+            { header: 'Paid Amount', accessor: (p) => Number(p.paidAmount) },
+            { header: 'Payment Status', accessor: (p) => p.paymentStatus },
+          ],
+        }}
         emptyState={
           <EmptyState
             icon={<span className="material-symbols-outlined text-[40px]">shopping_cart</span>}
@@ -300,13 +337,7 @@ function PurchasesContent() {
 
 export default function PurchasesPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="text-on-surface-variant flex h-full items-center justify-center p-12">
-          Loading...
-        </div>
-      }
-    >
+    <Suspense fallback={<TableCardSkeleton statCount={3} rows={8} cols={7} />}>
       <PurchasesContent />
     </Suspense>
   );

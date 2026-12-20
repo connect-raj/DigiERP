@@ -7,6 +7,7 @@ import CustomerFormDrawer, { Customer } from './_components/CustomerFormDrawer';
 import Pagination from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/DataTable';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ListToolbar } from '@/components/ui/ListToolbar';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
@@ -32,6 +33,7 @@ export default function CustomersPage() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const [deactivatingId, setDeactivatingId] = useState<string | null>(null);
+  const [confirmDeactivate, setConfirmDeactivate] = useState<Customer | null>(null);
 
   const fetchCustomers = async () => {
     try {
@@ -77,23 +79,22 @@ export default function CustomersPage() {
     setIsDrawerOpen(true);
   };
 
-  const handleDeactivate = async (customer: Customer) => {
-    if (
-      !window.confirm(
-        `Deactivate ${customer.firmName}? They will be hidden from active lists. This is blocked if they have unpaid invoices or dispatches awaiting billing.`
-      )
-    ) {
-      return;
-    }
+  const handleDeactivate = (customer: Customer) => {
+    setConfirmDeactivate(customer);
+  };
+
+  const confirmDeactivateCustomer = async () => {
+    if (!confirmDeactivate) return;
     try {
-      setDeactivatingId(customer.id);
-      const res = await fetch(`/api/customers/${customer.id}`, { method: 'DELETE' });
+      setDeactivatingId(confirmDeactivate.id);
+      const res = await fetch(`/api/customers/${confirmDeactivate.id}`, { method: 'DELETE' });
       const data = await res.json();
       if (!res.ok) {
         showErrorToast(data, 'Failed to deactivate customer');
         return;
       }
       showSuccessToast('Customer deactivated');
+      setConfirmDeactivate(null);
       fetchCustomers();
     } catch (error) {
       console.error('Failed to deactivate customer', error);
@@ -241,6 +242,20 @@ export default function CustomersPage() {
         getRowId={(c) => c.id}
         loading={loading}
         onRowClick={(c) => router.push(`/customers/${c.id}`)}
+        exportConfig={{
+          filename: 'customers',
+          sheetName: 'Customers',
+          columns: [
+            { header: 'Firm Name', accessor: (c) => c.firmName },
+            { header: 'Contact Person', accessor: (c) => c.contactPerson ?? '' },
+            { header: 'City', accessor: (c) => c.city ?? '' },
+            { header: 'State', accessor: (c) => c.state },
+            { header: 'GSTIN', accessor: (c) => c.gstin ?? '' },
+            { header: 'Phone', accessor: (c) => c.phone ?? '' },
+            { header: 'Outstanding', accessor: (c) => Math.max(0, Number(c.pendingTotal ?? 0)) },
+            { header: 'Credit Limit', accessor: (c) => Number(c.creditLimit) },
+          ],
+        }}
         emptyState={
           <EmptyState
             icon={<span className="material-symbols-outlined text-[40px]">groups</span>}
@@ -272,6 +287,24 @@ export default function CustomersPage() {
         onClose={() => setIsDrawerOpen(false)}
         onSuccess={fetchCustomers}
         editingCustomer={editingCustomer}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeactivate)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDeactivate(null);
+        }}
+        title="Deactivate customer?"
+        description={
+          <>
+            Deactivate <strong>{confirmDeactivate?.firmName}</strong>? They will be hidden from
+            active lists. This is blocked if they have unpaid invoices or dispatches awaiting
+            billing.
+          </>
+        }
+        confirmLabel="Deactivate"
+        loading={Boolean(confirmDeactivate && deactivatingId === confirmDeactivate.id)}
+        onConfirm={confirmDeactivateCustomer}
       />
     </div>
   );

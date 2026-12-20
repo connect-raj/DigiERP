@@ -6,9 +6,11 @@ import Link from 'next/link';
 import type { ColumnDef } from '@tanstack/react-table';
 import Pagination from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/Combobox';
 import { DataTable } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { ListToolbar, FilterSelect } from '@/components/ui/ListToolbar';
+import { ListToolbar, FilterSelect, type ActiveFilterChip } from '@/components/ui/ListToolbar';
+import { TableCardSkeleton } from '@/components/ui/Skeleton';
 import { StatusPill, type Status } from '@/components/ui/StatusPill';
 import { showErrorToast } from '@/lib/toast';
 
@@ -202,6 +204,40 @@ function DispatchEntriesContent() {
     []
   );
 
+  const activeFilters: ActiveFilterChip[] = [
+    ...(statusFilter !== 'ALL'
+      ? [
+          {
+            key: 'status',
+            label: `Status: ${statusFilter === 'PENDING_BILLING' ? 'Pending Billing' : 'Billed'}`,
+            onClear: () => setStatusFilter('ALL'),
+          },
+        ]
+      : []),
+    ...(customerFilter !== 'ALL'
+      ? [
+          {
+            key: 'customer',
+            label: `Customer: ${customers.find((c) => c.id === customerFilter)?.firmName ?? 'Selected'}`,
+            onClear: () => setCustomerFilter('ALL'),
+          },
+        ]
+      : []),
+    ...(fromDate
+      ? [{ key: 'from', label: `From: ${fromDate}`, onClear: () => setFromDate('') }]
+      : []),
+    ...(toDate ? [{ key: 'to', label: `To: ${toDate}`, onClear: () => setToDate('') }] : []),
+    ...(showCancelled
+      ? [
+          {
+            key: 'cancelled',
+            label: 'Including cancelled',
+            onClear: () => setShowCancelled(false),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="flex min-h-full flex-col gap-6">
       <ListToolbar
@@ -218,17 +254,16 @@ function DispatchEntriesContent() {
               <option value="PENDING_BILLING">Pending Billing</option>
               <option value="BILLED">Billed</option>
             </FilterSelect>
-            <FilterSelect
+            <Combobox
+              options={customers.map((c) => ({ value: c.id, label: c.firmName }))}
               value={customerFilter}
-              onChange={(e) => setCustomerFilter(e.target.value)}
-            >
-              <option value="ALL">All Customers</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.firmName}
-                </option>
-              ))}
-            </FilterSelect>
+              onValueChange={setCustomerFilter}
+              resetValue="ALL"
+              resetLabel="All Customers"
+              placeholder="All Customers"
+              searchPlaceholder="Search customers..."
+              className="w-full sm:w-[210px]"
+            />
             <div className="bg-surface-container-low border-border flex h-9 items-center gap-2 rounded-lg border px-3">
               <input
                 type="date"
@@ -263,6 +298,15 @@ function DispatchEntriesContent() {
             </Link>
           </Button>
         }
+        activeFilters={activeFilters}
+        onClearAll={() => {
+          setSearch('');
+          setStatusFilter('ALL');
+          setCustomerFilter('ALL');
+          setFromDate('');
+          setToDate('');
+          setShowCancelled(false);
+        }}
       />
 
       <DataTable
@@ -270,6 +314,18 @@ function DispatchEntriesContent() {
         data={entries}
         getRowId={(e) => e.id}
         loading={loading}
+        exportConfig={{
+          filename: 'dispatch-entries',
+          sheetName: 'Dispatch Entries',
+          columns: [
+            { header: 'Challan No', accessor: (d) => d.challanNo },
+            { header: 'Date', accessor: (d) => formatDate(d.date) },
+            { header: 'Customer', accessor: (d) => d.customer?.firmName ?? '' },
+            { header: 'Place', accessor: (d) => d.place },
+            { header: 'Total Amount', accessor: (d) => Number(d.totalAmount) },
+            { header: 'Status', accessor: (d) => dispatchStatus(d) },
+          ],
+        }}
         emptyState={
           <EmptyState
             icon={<span className="material-symbols-outlined text-[40px]">local_shipping</span>}
@@ -334,13 +390,7 @@ function DispatchEntriesContent() {
 
 export default function DispatchEntriesPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="text-on-surface-variant flex h-full items-center justify-center p-12">
-          Loading...
-        </div>
-      }
-    >
+    <Suspense fallback={<TableCardSkeleton rows={8} cols={6} />}>
       <DispatchEntriesContent />
     </Suspense>
   );

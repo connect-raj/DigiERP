@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { TableRowsSkeleton } from '@/components/ui/Skeleton';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
 const SOURCES = ['WEBSITE', 'EXPO', 'INDIAMART', 'TRADEINDIA', 'MANUAL'] as const;
@@ -95,13 +96,13 @@ export default function IngestionKeysPage() {
   };
 
   const inputClass =
-    'w-full rounded-lg border-[0.5px] border-[#444] bg-[#1c1c1c] px-3 py-2 text-[13px] text-primary outline-none focus:border-[#666]';
+    'w-full rounded-lg border border-border bg-surface-container px-3 py-2 text-[13px] text-on-surface outline-none focus:border-ring';
   const labelClass = 'mb-1.5 block text-[12px] font-medium text-on-surface-variant';
 
   return (
-    <div className="p-8">
-      <div className="mb-8">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-primary text-2xl font-semibold tracking-tight">
           Inquiry Ingestion Keys
         </h1>
         <p className="text-on-surface-variant mt-1 text-[13px]">
@@ -112,15 +113,15 @@ export default function IngestionKeysPage() {
       </div>
 
       {newRawKey && (
-        <div className="mb-6 max-w-2xl rounded-xl border-[0.5px] border-yellow-600/40 bg-yellow-950/20 p-5">
-          <p className="text-[13px] font-medium text-yellow-400">
+        <div className="border-status-warning/40 bg-status-warning/10 mb-6 max-w-2xl rounded-xl border p-5">
+          <p className="text-status-warning text-[13px] font-medium">
             Copy this key now — it will not be shown again.
           </p>
-          <code className="mt-2 block rounded-lg bg-black/40 p-3 text-[13px] break-all text-yellow-200">
+          <code className="bg-surface-container text-on-surface border-border mt-2 block rounded-lg border p-3 font-mono text-[13px] break-all">
             {newRawKey}
           </code>
           <button
-            className="mt-3 text-[12px] text-yellow-400 underline"
+            className="text-status-warning mt-3 text-[12px] underline"
             onClick={() => setNewRawKey(null)}
           >
             Dismiss
@@ -130,7 +131,7 @@ export default function IngestionKeysPage() {
 
       <form
         onSubmit={handleCreate}
-        className="mb-8 max-w-2xl rounded-xl border-[0.5px] border-[#333] bg-[#1c1c1c] p-6"
+        className="border-border bg-surface-container-low mb-6 max-w-2xl rounded-xl border p-6"
       >
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div>
@@ -158,46 +159,39 @@ export default function IngestionKeysPage() {
             </select>
           </div>
         </div>
-        {formError && <p className="mt-4 text-[13px] text-red-400">{formError}</p>}
+        {formError && <p className="text-status-error mt-4 text-[13px]">{formError}</p>}
         <div className="mt-6 flex justify-end">
           <button
             type="submit"
             disabled={isSubmitting}
-            className="text-primary rounded-lg border-[0.5px] border-[#444] bg-[#2a2a2a] px-5 py-2 text-[13px] font-medium transition-all hover:bg-[#333] disabled:opacity-50"
+            className="bg-primary text-on-primary hover:bg-primary/90 rounded-lg px-5 py-2 text-[13px] font-semibold transition-all disabled:opacity-50"
           >
             {isSubmitting ? 'Generating…' : 'Generate Key'}
           </button>
         </div>
       </form>
 
-      <div className="max-w-2xl overflow-hidden rounded-xl border-[0.5px] border-[#333] bg-[#1c1c1c]">
+      <div className="border-border bg-surface-container-low max-w-2xl overflow-hidden rounded-xl border">
         <table className="w-full border-collapse text-left">
           <thead>
-            <tr className="border-b-[0.5px] border-[#333] bg-[#222]">
-              <th className="text-on-surface-variant px-5 py-3 text-[11px] font-medium tracking-wider uppercase">
+            <tr className="border-border bg-surface-container-high border-b">
+              <th className="text-on-surface-variant px-5 py-3 text-[11px] font-semibold tracking-wider uppercase">
                 Label
               </th>
-              <th className="text-on-surface-variant px-5 py-3 text-[11px] font-medium tracking-wider uppercase">
+              <th className="text-on-surface-variant px-5 py-3 text-[11px] font-semibold tracking-wider uppercase">
                 Source
               </th>
-              <th className="text-on-surface-variant px-5 py-3 text-[11px] font-medium tracking-wider uppercase">
+              <th className="text-on-surface-variant px-5 py-3 text-[11px] font-semibold tracking-wider uppercase">
                 Status
               </th>
-              <th className="text-on-surface-variant px-5 py-3 text-right text-[11px] font-medium tracking-wider uppercase">
+              <th className="text-on-surface-variant px-5 py-3 text-right text-[11px] font-semibold tracking-wider uppercase">
                 Actions
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y-[0.5px] divide-[#333]">
+          <tbody className="divide-border divide-y">
             {loading ? (
-              <tr>
-                <td
-                  colSpan={4}
-                  className="text-on-surface-variant px-5 py-8 text-center text-[13px]"
-                >
-                  Loading…
-                </td>
-              </tr>
+              <TableRowsSkeleton rows={4} cols={4} />
             ) : apiKeys.length === 0 ? (
               <tr>
                 <td
@@ -214,9 +208,9 @@ export default function IngestionKeysPage() {
                   <td className="text-on-surface-variant px-5 py-3 text-[13px]">{apiKey.source}</td>
                   <td className="px-5 py-3 text-[13px]">
                     {apiKey.active ? (
-                      <span className="text-green-400">Active</span>
+                      <span className="text-status-success font-medium">Active</span>
                     ) : (
-                      <span className="text-red-400">Revoked</span>
+                      <span className="text-status-error font-medium">Revoked</span>
                     )}
                   </td>
                   <td className="px-5 py-3 text-right">

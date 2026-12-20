@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
 type PaymentOption = {
@@ -188,7 +189,7 @@ export default function AllocatePaymentsModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
 
-      <div className="bg-surface-container animate-in zoom-in-95 relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border-[0.5px] border-[#333] shadow-2xl duration-200">
+      <div className="bg-surface-container-low border-border animate-in zoom-in-95 relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border shadow-2xl duration-200">
         <div className="border-outline-variant flex items-center justify-between border-b-[0.5px] p-6">
           <div className="flex items-center gap-3">
             <div className="bg-primary/20 text-primary flex h-10 w-10 items-center justify-center rounded-full">
@@ -221,11 +222,26 @@ export default function AllocatePaymentsModal({
             )}
 
             {loading ? (
-              <div className="text-on-surface-variant flex items-center justify-center gap-2 p-12">
-                <span className="material-symbols-outlined animate-spin text-[24px]">
-                  progress_activity
-                </span>
-                Loading payments and invoices...
+              <div className="space-y-4 py-2">
+                <div className="space-y-2">
+                  <Skeleton className="h-3 w-20" />
+                  <Skeleton className="h-10 w-full rounded-xl" />
+                </div>
+                <Skeleton className="h-2.5 w-full rounded-full" />
+                <div className="space-y-2.5 pt-2">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="border-border flex items-center justify-between rounded-xl border p-3"
+                    >
+                      <div className="space-y-1.5">
+                        <Skeleton className="h-4 w-28" />
+                        <Skeleton className="h-3 w-36" />
+                      </div>
+                      <Skeleton className="h-8 w-24 rounded-lg" />
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : availablePayments.length === 0 ? (
               <div className="text-on-surface-variant flex flex-col items-center gap-2 p-12 text-center">

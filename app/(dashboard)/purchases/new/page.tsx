@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { Combobox } from '@/components/ui/Combobox';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
 const purchaseItemSchema = z.object({
@@ -197,22 +198,20 @@ export default function NewPurchasePage() {
                     control={control}
                     name="vendorId"
                     render={({ field }) => (
-                      <select
-                        {...field}
-                        className="bg-surface-container-low border-outline-variant text-body-md text-primary focus:border-secondary w-full appearance-none rounded-xl border-[0.5px] p-3.5 pr-10 transition-colors outline-none"
-                      >
-                        <option value="">-- Choose a vendor --</option>
-                        {vendors.map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.name}
-                          </option>
-                        ))}
-                      </select>
+                      <Combobox
+                        options={vendors.map((v) => ({
+                          value: v.id,
+                          label: v.name,
+                          sublabel: v.state,
+                        }))}
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        placeholder="Choose a vendor…"
+                        searchPlaceholder="Search vendors..."
+                        triggerClassName="h-11 rounded-xl"
+                      />
                     )}
                   />
-                  <span className="material-symbols-outlined text-on-surface-variant pointer-events-none absolute top-1/2 right-3 -translate-y-1/2">
-                    expand_more
-                  </span>
                 </div>
                 {errors.vendorId && (
                   <span className="text-error text-[12px]">{errors.vendorId.message}</span>
@@ -237,7 +236,7 @@ export default function NewPurchasePage() {
                       {...field}
                       type="text"
                       placeholder="e.g. INV-2023-001"
-                      className="bg-surface-container-low border-outline-variant text-body-md text-primary focus:border-secondary w-full rounded-xl border-[0.5px] p-3.5 transition-colors outline-none placeholder:text-[#555]"
+                      className="bg-surface-container-low border-border text-body-md text-on-surface focus:border-ring placeholder:text-on-surface-variant/60 w-full rounded-xl border p-3.5 transition-colors outline-none"
                     />
                   )}
                 />
@@ -414,7 +413,7 @@ export default function NewPurchasePage() {
                         </div>
                       </td>
                       <td className="p-2 align-top">
-                        <div className="border-outline-variant text-body-md font-data-tabular text-primary w-full rounded-lg border-[0.5px] bg-[#181818] p-2.5 text-right font-medium">
+                        <div className="border-border text-body-md font-data-tabular text-primary bg-surface-container w-full rounded-lg border p-2.5 text-right font-medium">
                           {lineTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </div>
                       </td>
@@ -459,7 +458,7 @@ export default function NewPurchasePage() {
                   {...field}
                   rows={3}
                   placeholder="Add any purchase notes, terms, or documentation links here..."
-                  className="bg-surface-container-low border-outline-variant text-body-md text-primary focus:border-secondary w-full resize-none rounded-xl border-[0.5px] p-4 transition-colors outline-none placeholder:text-[#555]"
+                  className="bg-surface-container-low border-border text-body-md text-on-surface focus:border-ring placeholder:text-on-surface-variant/60 w-full resize-none rounded-xl border p-4 transition-colors outline-none"
                 ></textarea>
               )}
             />

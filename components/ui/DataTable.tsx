@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   type ColumnDef,
   type SortingState,
@@ -9,7 +9,19 @@ import {
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
+import { Download, Rows3, Rows4 } from 'lucide-react';
+import { exportToCsv, exportToXlsx, type ExportColumn } from '@/lib/export';
 import { cn } from '@/lib/utils';
+
+type Density = 'comfortable' | 'compact';
+
+const DENSITY_STORAGE_KEY = 'digierp-table-density';
+
+export interface TableExportConfig<TData> {
+  filename: string;
+  sheetName?: string;
+  columns: ExportColumn<TData>[];
+}
 
 interface DataTableProps<TData> {
   columns: ColumnDef<TData, unknown>[];
@@ -25,6 +37,10 @@ interface DataTableProps<TData> {
   renderExpanded?: (row: TData) => React.ReactNode;
   /** Footer slot, typically pagination. */
   footer?: React.ReactNode;
+  /** Optional CSV / XLSX export configuration for the visible rows. */
+  exportConfig?: TableExportConfig<TData>;
+  /** Show compact/comfortable density switcher bar. Defaults to true. */
+  enableDensityToggle?: boolean;
   className?: string;
 }
 
@@ -38,10 +54,36 @@ export function DataTable<TData>({
   onRowClick,
   renderExpanded,
   footer,
+  exportConfig,
+  enableDensityToggle = true,
   className,
 }: DataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [density, setDensity] = useState<Density>('comfortable');
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(DENSITY_STORAGE_KEY);
+      if (saved === 'compact' || saved === 'comfortable') {
+        setDensity(saved);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const toggleDensity = () => {
+    setDensity((prev) => {
+      const next: Density = prev === 'comfortable' ? 'compact' : 'comfortable';
+      try {
+        window.localStorage.setItem(DENSITY_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const table = useReactTable({
     data,
@@ -55,6 +97,8 @@ export function DataTable<TData>({
 
   const colCount = columns.length;
   const isEmpty = !loading && data.length === 0;
+  const isCompact = density === 'compact';
+  const showUtilityBar = Boolean(exportConfig || enableDensityToggle);
 
   return (
     <div
@@ -63,13 +107,82 @@ export function DataTable<TData>({
         className
       )}
     >
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm">
-          <thead>
+      {showUtilityBar && (
+        <div className="border-border bg-surface-container/50 flex flex-wrap items-center justify-between gap-2 border-b px-4 py-1.5 text-xs">
+          <span className="text-on-surface-variant font-mono tabular-nums">
+            {loading
+              ? 'Loading rows…'
+              : `${data.length} ${data.length === 1 ? 'record' : 'records'} on page`}
+          </span>
+          <div className="flex items-center gap-1.5">
+            {exportConfig && data.length > 0 && !loading && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => exportToCsv(exportConfig.filename, data, exportConfig.columns)}
+                  className="border-border bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors"
+                  title="Export visible rows as CSV"
+                >
+                  <Download className="size-3" aria-hidden />
+                  CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportToXlsx(
+                      exportConfig.filename,
+                      exportConfig.sheetName ?? 'Export',
+                      data,
+                      exportConfig.columns
+                    )
+                  }
+                  className="border-border bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors"
+                  title="Export visible rows as Excel (.xlsx)"
+                >
+                  <Download className="size-3" aria-hidden />
+                  Excel
+                </button>
+              </>
+            )}
+
+            {enableDensityToggle && (
+              <button
+                type="button"
+                onClick={toggleDensity}
+                title={
+                  isCompact ? 'Switch to comfortable row height' : 'Switch to compact row height'
+                }
+                aria-label={
+                  isCompact ? 'Switch to comfortable row height' : 'Switch to compact row height'
+                }
+                className="border-border bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors"
+              >
+                {isCompact ? (
+                  <>
+                    <Rows3 className="size-3.5" aria-hidden />
+                    <span className="hidden sm:inline">Comfortable</span>
+                  </>
+                ) : (
+                  <>
+                    <Rows4 className="size-3.5" aria-hidden />
+                    <span className="hidden sm:inline">Compact</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="max-h-[72vh] overflow-auto">
+        <table
+          className={cn('w-full border-collapse text-left', isCompact ? 'text-xs' : 'text-[13px]')}
+        >
+          <thead className="sticky top-0 z-10">
             {table.getHeaderGroups().map((headerGroup) => (
               <tr
                 key={headerGroup.id}
-                className="bg-surface-container-high border-border text-on-surface-variant border-b text-[11px] font-medium tracking-widest uppercase"
+                className="bg-surface-container-high border-border text-on-surface-variant border-b text-[11px] font-semibold tracking-wider uppercase"
               >
                 {headerGroup.headers.map((header) => {
                   const canSort = header.column.getCanSort();
@@ -78,7 +191,11 @@ export function DataTable<TData>({
                   return (
                     <th
                       key={header.id}
-                      className={cn('px-5 py-3.5 font-medium', align === 'right' && 'text-right')}
+                      className={cn(
+                        'font-semibold whitespace-nowrap',
+                        isCompact ? 'px-3 py-2' : 'px-4 py-2.5',
+                        align === 'right' && 'text-right'
+                      )}
                     >
                       {header.isPlaceholder ? null : (
                         <button
@@ -93,7 +210,7 @@ export function DataTable<TData>({
                         >
                           {flexRender(header.column.columnDef.header, header.getContext())}
                           {canSort && (
-                            <span className="material-symbols-outlined text-[16px] leading-none">
+                            <span className="material-symbols-outlined text-[15px] leading-none">
                               {sorted === 'asc'
                                 ? 'arrow_upward'
                                 : sorted === 'desc'
@@ -114,7 +231,7 @@ export function DataTable<TData>({
               Array.from({ length: skeletonRows }).map((_, i) => (
                 <tr key={i}>
                   {Array.from({ length: colCount }).map((__, j) => (
-                    <td key={j} className="px-5 py-3.5">
+                    <td key={j} className={isCompact ? 'px-3 py-2' : 'px-4 py-3'}>
                       <div className="bg-surface-container-high h-4 w-full max-w-[120px] animate-pulse rounded" />
                     </td>
                   ))}
@@ -153,7 +270,11 @@ export function DataTable<TData>({
                         return (
                           <td
                             key={cell.id}
-                            className={cn('px-5 py-3.5', align === 'right' && 'text-right')}
+                            className={cn(
+                              'align-middle',
+                              isCompact ? 'px-3 py-1.5' : 'px-4 py-2.5',
+                              align === 'right' && 'text-right tabular-nums'
+                            )}
                           >
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
                           </td>
@@ -162,7 +283,7 @@ export function DataTable<TData>({
                     </tr>
                     {isExpandable && isExpanded && (
                       <tr className="bg-surface-container">
-                        <td colSpan={colCount} className="border-border border-t px-5 py-4">
+                        <td colSpan={colCount} className="border-border border-t px-4 py-3.5">
                           {renderExpanded!(row.original)}
                         </td>
                       </tr>

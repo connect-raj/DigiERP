@@ -4,7 +4,8 @@ import React, { useState, useEffect, useCallback, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AllocatePaymentsModal from '../../payments/_components/AllocatePaymentsModal';
-import { RegistrationMark } from '@/components/ui/RegistrationMark';
+import { useBreadcrumbLabel } from '@/components/BreadcrumbContext';
+import { DetailPageSkeleton } from '@/components/ui/Skeleton';
 import { DetailCard } from '@/components/ui/DetailCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { StatusPill, type Status } from '@/components/ui/StatusPill';
@@ -87,6 +88,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   const [error, setError] = useState<string | null>(null);
   const [isAllocateModalOpen, setIsAllocateModalOpen] = useState(false);
 
+  useBreadcrumbLabel(invoice?.invoiceNo);
+
   const fetchInvoice = useCallback(async () => {
     try {
       setLoading(true);
@@ -118,11 +121,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   }, [fetchInvoice]);
 
   if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center p-12">
-        <RegistrationMark size="lg" spinning />
-      </div>
-    );
+    return <DetailPageSkeleton kpiCount={3} cards={2} showTable />;
   }
 
   if (error || !invoice) {

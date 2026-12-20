@@ -7,8 +7,10 @@ import type { ColumnDef } from '@tanstack/react-table';
 import Pagination from '@/components/ui/Pagination';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/DataTable';
+import { Combobox } from '@/components/ui/Combobox';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { ListToolbar, FilterSelect } from '@/components/ui/ListToolbar';
+import { ListToolbar } from '@/components/ui/ListToolbar';
 import { FormField, SelectInput, SubmitError, TextInput } from '@/components/ui/form';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
@@ -73,6 +75,8 @@ export default function ProductsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string } | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [lineSearch, setLineSearch] = useState('');
@@ -298,33 +302,31 @@ export default function ProductsPage() {
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (
-      !window.confirm(
-        `Are you sure you want to delete the product "${name}"? This action cannot be undone.`
-      )
-    ) {
-      return;
-    }
+  const handleDelete = (id: string, name: string) => {
+    setConfirmDelete({ id, name });
+  };
 
+  const confirmDeleteProduct = async () => {
+    if (!confirmDelete) return;
     try {
-      setLoading(true);
-      const res = await fetch(`/api/products/${id}`, {
+      setDeletingProduct(true);
+      const res = await fetch(`/api/products/${confirmDelete.id}`, {
         method: 'DELETE',
       });
 
       if (res.ok) {
         showSuccessToast('Product deleted');
+        setConfirmDelete(null);
         fetchProducts();
       } else {
         const error = await res.json();
         showErrorToast(error, 'Failed to delete product');
-        setLoading(false);
       }
     } catch (error) {
       console.error('Failed to delete product', error);
       showErrorToast(error, 'Failed to delete product');
-      setLoading(false);
+    } finally {
+      setDeletingProduct(false);
     }
   };
 
@@ -458,14 +460,21 @@ export default function ProductsPage() {
         searchPlaceholder="Search products by name or product line..."
         filters={
           <>
-            <FilterSelect value={lineFilterId} onChange={(e) => setLineFilterId(e.target.value)}>
-              <option value="">All Product Lines</option>
-              {lines.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name} ({KIND_LABEL[l.kind]})
-                </option>
-              ))}
-            </FilterSelect>
+            <Combobox
+              options={lines.map((l) => ({
+                value: l.id,
+                label: l.name,
+                sublabel: KIND_LABEL[l.kind],
+                group: KIND_LABEL[l.kind],
+              }))}
+              value={lineFilterId}
+              onValueChange={setLineFilterId}
+              resetValue=""
+              resetLabel="All Product Lines"
+              placeholder="All Product Lines"
+              searchPlaceholder="Search product lines..."
+              className="w-full sm:w-[230px]"
+            />
             <Button asChild variant="outline">
               <Link href="/product-lines">
                 <span className="material-symbols-outlined text-[18px]">category</span>
@@ -474,6 +483,21 @@ export default function ProductsPage() {
             </Button>
           </>
         }
+        activeFilters={
+          lineFilterId
+            ? [
+                {
+                  key: 'line',
+                  label: `Line: ${lines.find((l) => l.id === lineFilterId)?.name ?? 'Selected'}`,
+                  onClear: () => setLineFilterId(''),
+                },
+              ]
+            : undefined
+        }
+        onClearAll={() => {
+          setSearch('');
+          setLineFilterId('');
+        }}
         actions={
           <Button onClick={openCreateModal}>
             <span className="material-symbols-outlined text-[18px]">add</span>
@@ -488,6 +512,20 @@ export default function ProductsPage() {
         getRowId={(p) => p.id}
         loading={loading}
         onRowClick={(p) => router.push(`/products/${p.id}`)}
+        exportConfig={{
+          filename: 'products',
+          sheetName: 'Products',
+          columns: [
+            { header: 'Product Name', accessor: (p) => p.name },
+            { header: 'Product Line', accessor: (p) => p.line?.name ?? '' },
+            { header: 'Kind', accessor: (p) => KIND_LABEL[p.line?.kind] ?? '' },
+            { header: 'Unit', accessor: (p) => p.unit?.name ?? '' },
+            { header: 'Base Price', accessor: (p) => Number(p.basePrice) },
+            { header: 'Current Stock', accessor: (p) => Number(p.currentStock) },
+            { header: 'Low Stock Limit', accessor: (p) => Number(p.lowerStockLimit) },
+            { header: 'Status', accessor: (p) => (p.isActive ? 'Active' : 'Inactive') },
+          ],
+        }}
         emptyState={
           <EmptyState
             icon={<span className="material-symbols-outlined text-[40px]">inventory_2</span>}
@@ -563,7 +601,11 @@ export default function ProductsPage() {
               >
                 <TextInput
                   id="product-name"
-                  placeholder={kind === 'INK' ? 'Auto-generated from line, colour & pack size' : 'e.g. UV Printer XL-1000'}
+                  placeholder={
+                    kind === 'INK'
+                      ? 'Auto-generated from line, colour & pack size'
+                      : 'e.g. UV Printer XL-1000'
+                  }
                   value={previewName}
                   readOnly={kind === 'INK'}
                   disabled={kind === 'INK'}
@@ -679,6 +721,23 @@ export default function ProductsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDelete(null);
+        }}
+        title="Delete product?"
+        description={
+          <>
+            Are you sure you want to delete <strong>{confirmDelete?.name}</strong>? This action
+            cannot be undone.
+          </>
+        }
+        confirmLabel="Delete"
+        loading={deletingProduct}
+        onConfirm={confirmDeleteProduct}
+      />
     </div>
   );
 }

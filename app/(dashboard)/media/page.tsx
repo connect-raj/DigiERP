@@ -4,7 +4,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import Pagination from '@/components/ui/Pagination';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ListToolbar } from '@/components/ui/ListToolbar';
+import { MediaGridSkeleton } from '@/components/ui/Skeleton';
 import { TextInput } from '@/components/ui/form';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
@@ -41,6 +43,7 @@ export default function MediaLibraryPage() {
   const [altTextDraft, setAltTextDraft] = useState('');
   const [savingAltText, setSavingAltText] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const fetchAssets = useCallback(async () => {
     try {
@@ -145,20 +148,19 @@ export default function MediaLibraryPage() {
     }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (!selected) return;
-    if (
-      !window.confirm(
-        'Delete this asset? It will be removed from Cloudinary too. This cannot be undone.'
-      )
-    ) {
-      return;
-    }
+    setConfirmDeleteOpen(true);
+  };
+
+  const confirmDeleteAsset = async () => {
+    if (!selected) return;
     try {
       setDeleting(true);
       const res = await fetch(`/api/media/${selected.id}`, { method: 'DELETE' });
       if (res.ok) {
         showSuccessToast('Asset deleted');
+        setConfirmDeleteOpen(false);
         setSelected(null);
         fetchAssets();
       } else {
@@ -198,11 +200,7 @@ export default function MediaLibraryPage() {
       </div>
 
       {loading ? (
-        <div className="text-on-surface-variant flex items-center justify-center py-16">
-          <span className="material-symbols-outlined animate-spin text-[28px]">
-            progress_activity
-          </span>
-        </div>
+        <MediaGridSkeleton count={12} />
       ) : assets.length === 0 ? (
         <EmptyState
           icon={<span className="material-symbols-outlined text-[40px]">perm_media</span>}
@@ -326,6 +324,16 @@ export default function MediaLibraryPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        onOpenChange={setConfirmDeleteOpen}
+        title="Delete media asset?"
+        description="This asset will be permanently deleted from DigiERP and Cloudinary. This cannot be undone."
+        confirmLabel="Delete Asset"
+        loading={deleting}
+        onConfirm={confirmDeleteAsset}
+      />
     </div>
   );
 }

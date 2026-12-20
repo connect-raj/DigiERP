@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { Combobox } from '@/components/ui/Combobox';
+import { FormPageSkeleton } from '@/components/ui/Skeleton';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
 type Customer = {
@@ -328,16 +330,7 @@ export default function NewDispatchEntryPage() {
   };
 
   if (loading) {
-    return (
-      <div className="text-on-surface-variant flex h-full items-center justify-center p-12">
-        <div className="flex flex-col items-center gap-2">
-          <span className="material-symbols-outlined text-secondary animate-spin text-[32px]">
-            progress_activity
-          </span>
-          <span>Loading form data...</span>
-        </div>
-      </div>
-    );
+    return <FormPageSkeleton sections={2} fieldsPerSection={4} />;
   }
 
   return (
@@ -346,7 +339,7 @@ export default function NewDispatchEntryPage() {
       <div className="flex items-center gap-4">
         <button
           onClick={() => router.back()}
-          className="bg-surface-container border-outline-variant flex h-9 w-9 items-center justify-center rounded-lg border-[0.5px] transition-colors hover:bg-[#252525]"
+          className="bg-surface-container border-border hover:bg-surface-container-high flex h-9 w-9 items-center justify-center rounded-lg border transition-colors"
         >
           <span className="material-symbols-outlined text-[20px]">arrow_back</span>
         </button>
@@ -423,23 +416,17 @@ export default function NewDispatchEntryPage() {
           {/* Customer */}
           <div className="flex flex-col gap-1.5">
             <label className="text-body-sm text-on-surface-variant font-medium">Customer *</label>
-            <div className="relative">
-              <select
-                value={selectedCustomerId}
-                onChange={(e) => setSelectedCustomerId(e.target.value)}
-                className="bg-surface-container-low border-outline-variant text-body-md text-on-surface focus:border-secondary w-full appearance-none rounded-lg border-[0.5px] py-2.5 pr-10 pl-3.5 transition-colors outline-none"
-              >
-                <option value="">Select Customer...</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.firmName}
-                  </option>
-                ))}
-              </select>
-              <span className="material-symbols-outlined text-on-surface-variant pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[18px]">
-                expand_more
-              </span>
-            </div>
+            <Combobox
+              options={customers.map((c) => ({
+                value: c.id,
+                label: c.firmName,
+                sublabel: c.state,
+              }))}
+              value={selectedCustomerId}
+              onValueChange={setSelectedCustomerId}
+              placeholder="Select Customer..."
+              searchPlaceholder="Search customers..."
+            />
             {selectedCustomer && (
               <span className="text-on-surface-variant/80 text-[11px]">
                 GSTIN: {selectedCustomer.gstin || 'None'} | Limit:{' '}
@@ -688,7 +675,7 @@ export default function NewDispatchEntryPage() {
 
         <button
           onClick={handleAddProduct}
-          className="border-outline-variant text-secondary font-body-sm flex items-center gap-1 self-start rounded-lg border-[0.5px] px-4 py-2 font-semibold transition-colors hover:bg-[#252525]"
+          className="border-border text-secondary font-body-sm hover:bg-surface-container-high flex items-center gap-1 self-start rounded-lg border px-4 py-2 font-semibold transition-colors"
         >
           <span className="material-symbols-outlined text-[18px]">add</span>
           Add Product
@@ -696,7 +683,7 @@ export default function NewDispatchEntryPage() {
       </div>
 
       {/* Sticky Bottom Footer */}
-      <div className="fixed right-0 bottom-0 left-[260px] z-40 flex items-center justify-between border-t border-[#2e2e2e] bg-[#1e1e1e] px-10 py-4 shadow-2xl">
+      <div className="border-border bg-surface-container-low/95 fixed right-0 bottom-0 left-0 z-40 flex items-center justify-between border-t px-4 py-3.5 shadow-2xl backdrop-blur-md sm:px-6 lg:left-[var(--sidebar-width,248px)] lg:px-8">
         <div className="flex items-center gap-6">
           {Number(transportAmount) > 0 && (
             <div className="text-body-sm text-on-surface-variant">
@@ -706,7 +693,7 @@ export default function NewDispatchEntryPage() {
               </span>
             </div>
           )}
-          <div className="h-6 w-[1px] bg-[#2e2e2e]"></div>
+          <div className="bg-border h-6 w-px"></div>
           <div className="text-body-md text-on-surface font-medium">
             Grand Total:{' '}
             <span className="font-data-tabular text-secondary text-headline-sm font-bold">
@@ -718,7 +705,7 @@ export default function NewDispatchEntryPage() {
         <div className="flex items-center gap-4">
           <Link
             href="/dispatch-entries"
-            className="border-outline-variant text-on-surface text-body-md rounded-lg border-[0.5px] px-5 py-2 font-semibold transition-colors hover:bg-[#252525]"
+            className="border-border text-on-surface text-body-md hover:bg-surface-container-high rounded-lg border px-5 py-2 font-semibold transition-colors"
           >
             Cancel
           </Link>

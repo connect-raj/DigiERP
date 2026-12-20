@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
-import { RegistrationMark } from '@/components/ui/RegistrationMark';
+import { useBreadcrumbLabel } from '@/components/BreadcrumbContext';
+import { DetailPageSkeleton } from '@/components/ui/Skeleton';
 import { DetailCard } from '@/components/ui/DetailCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/button';
@@ -70,6 +71,8 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
   const [adjustQty, setAdjustQty] = useState('');
   const [saving, setSaving] = useState(false);
 
+  useBreadcrumbLabel(product?.name);
+
   const fetchProduct = async () => {
     try {
       setLoading(true);
@@ -128,11 +131,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
   };
 
   if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center p-12">
-        <RegistrationMark size="lg" spinning />
-      </div>
-    );
+    return <DetailPageSkeleton kpiCount={3} cards={2} showTable />;
   }
 
   if (error || !product) {

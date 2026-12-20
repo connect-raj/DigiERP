@@ -38,14 +38,14 @@ function groupByLine(data: LowStockProduct[]) {
 
 function LowStockRow({ product, onClick }: { product: LowStockProduct; onClick: () => void }) {
   return (
-    <li className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
+    <li className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
       <button
         onClick={onClick}
-        className="text-on-surface hover:text-primary text-body-md text-left transition-colors"
+        className="text-on-surface hover:text-accent-cyan truncate text-left text-sm font-medium transition-colors"
       >
         {product.productName}
       </button>
-      <span className="text-error text-data-tabular font-semibold">
+      <span className="bg-status-error/10 text-status-error shrink-0 rounded-md px-2 py-0.5 font-mono text-xs font-semibold tabular-nums">
         {product.currentStock} / {product.lowerStockLimit}
       </span>
     </li>
@@ -62,16 +62,17 @@ export default function LowStockAlerts({ data }: LowStockAlertsProps) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="border-outline-variant flex w-fit overflow-hidden rounded border-[0.5px]">
+    <div className="flex flex-col gap-3.5">
+      <div className="border-border bg-surface-container inline-flex w-fit overflow-hidden rounded-lg border p-0.5">
         {(['list', 'line'] as const).map((mode) => (
           <button
             key={mode}
+            type="button"
             onClick={() => setView(mode)}
-            className={`text-label-caps border-outline-variant border-r-[0.5px] px-3 py-1 uppercase transition-colors last:border-r-0 ${
+            className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
               view === mode
-                ? 'bg-primary/10 text-primary'
-                : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-variant'
+                ? 'bg-surface-container-low text-primary shadow-xs'
+                : 'text-on-surface-variant hover:text-on-surface'
             }`}
           >
             {VIEW_LABEL[mode]}
@@ -80,7 +81,7 @@ export default function LowStockAlerts({ data }: LowStockAlertsProps) {
       </div>
 
       {view === 'list' ? (
-        <ul className="divide-outline-variant divide-y-[0.5px]">
+        <ul className="divide-border divide-y">
           {data.map((product) => (
             <LowStockRow
               key={product.productId}
@@ -93,16 +94,16 @@ export default function LowStockAlerts({ data }: LowStockAlertsProps) {
         <div className="flex flex-col gap-4">
           {groupByLine(data).map((group) => (
             <div key={group.lineId}>
-              <p className="text-label-caps text-on-surface-variant mb-1 uppercase">
+              <p className="text-on-surface-variant mb-1.5 text-[10px] font-semibold tracking-wider uppercase">
                 {group.lineName}
               </p>
-              <ul className="divide-outline-variant divide-y-[0.5px]">
+              <ul className="divide-border divide-y">
                 {group.items.map((product) => (
                   <LowStockRow
-              key={product.productId}
-              product={product}
-              onClick={() => goToProduct(product.productId)}
-            />
+                    key={product.productId}
+                    product={product}
+                    onClick={() => goToProduct(product.productId)}
+                  />
                 ))}
               </ul>
             </div>

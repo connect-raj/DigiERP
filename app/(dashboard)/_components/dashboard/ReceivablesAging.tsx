@@ -18,7 +18,12 @@ function formatINR(val: number) {
 
 const BUCKETS = [
   { key: 'bucket0_30', label: '0–30 days', bar: 'bg-status-success', text: 'text-status-success' },
-  { key: 'bucket31_60', label: '31–60 days', bar: 'bg-status-warning', text: 'text-status-warning' },
+  {
+    key: 'bucket31_60',
+    label: '31–60 days',
+    bar: 'bg-status-warning',
+    text: 'text-status-warning',
+  },
   { key: 'bucket60plus', label: '60+ days', bar: 'bg-status-error', text: 'text-status-error' },
 ] as const;
 
@@ -50,22 +55,28 @@ export default function ReceivablesAging({ data }: ReceivablesAgingProps) {
         })}
       </div>
 
-      <ul className="divide-outline-variant divide-y-[0.5px]">
+      <ul className="divide-border divide-y">
         {BUCKETS.map((b) => {
           const amount = data[b.key];
           const pct = data.total > 0 ? Math.round((amount / data.total) * 100) : 0;
           return (
-            <li key={b.key} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
+            <li
+              key={b.key}
+              className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0"
+            >
               <button
+                type="button"
                 onClick={goToUnpaid}
-                className="text-on-surface hover:text-primary text-body-md flex items-center gap-2 text-left transition-colors"
+                className="text-on-surface hover:text-accent-cyan flex items-center gap-2 text-left text-sm font-medium transition-colors"
               >
                 <span className={`size-2 rounded-full ${b.bar}`} aria-hidden />
                 {b.label}
               </button>
               <span className="flex items-center gap-3">
-                <span className="text-on-surface-variant text-[11px]">{pct}%</span>
-                <span className={`text-data-tabular font-semibold ${b.text}`}>
+                <span className="text-on-surface-variant font-mono text-[11px] tabular-nums">
+                  {pct}%
+                </span>
+                <span className={`font-mono text-sm font-semibold tabular-nums ${b.text}`}>
                   {formatINR(amount)}
                 </span>
               </span>
@@ -74,11 +85,11 @@ export default function ReceivablesAging({ data }: ReceivablesAgingProps) {
         })}
       </ul>
 
-      <div className="border-outline-variant flex items-center justify-between border-t-[0.5px] pt-3">
-        <span className="text-on-surface-variant text-[11px] font-medium tracking-widest uppercase">
+      <div className="border-border flex items-center justify-between border-t pt-3">
+        <span className="text-on-surface-variant text-[11px] font-semibold tracking-wider uppercase">
           Total Open
         </span>
-        <span className="text-on-surface text-data-tabular font-semibold">
+        <span className="text-on-surface font-mono text-sm font-semibold tabular-nums">
           {formatINR(data.total)}
         </span>
       </div>

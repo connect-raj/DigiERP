@@ -3,10 +3,11 @@
 import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useBreadcrumbLabel } from '@/components/BreadcrumbContext';
 import { Button } from '@/components/ui/button';
 import { DetailCard } from '@/components/ui/DetailCard';
 import { StatusPill, type Status } from '@/components/ui/StatusPill';
-import { RegistrationMark } from '@/components/ui/RegistrationMark';
+import { DetailPageSkeleton } from '@/components/ui/Skeleton';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
 type StockTransaction = {
@@ -100,6 +101,8 @@ export default function DispatchEntryDetailPage({ params }: { params: Promise<{ 
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
+  useBreadcrumbLabel(entry ? `Challan #${entry.challanNo}` : null);
+
   const fetchDetails = async () => {
     try {
       setLoading(true);
@@ -159,11 +162,7 @@ export default function DispatchEntryDetailPage({ params }: { params: Promise<{ 
   };
 
   if (loading) {
-    return (
-      <div className="text-on-surface-variant flex h-full items-center justify-center p-12">
-        <RegistrationMark size="lg" spinning />
-      </div>
-    );
+    return <DetailPageSkeleton kpiCount={2} cards={2} showTable />;
   }
 
   if (error || !entry) {

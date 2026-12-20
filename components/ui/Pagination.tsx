@@ -1,5 +1,7 @@
 'use client';
 
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+
 interface PaginationProps {
   page: number;
   totalPages: number;
@@ -18,27 +20,31 @@ export default function Pagination({
   if (total === 0) return null;
 
   return (
-    <footer className="border-outline-variant bg-surface-container-high mt-auto flex items-center justify-between border-t-[0.5px] px-6 py-4">
-      <span className="text-body-md text-on-surface-variant">
-        Showing {(page - 1) * limit + 1}-{Math.min(page * limit, total)} of {total}
+    <footer className="border-border bg-surface-container/70 mt-auto flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-xs">
+      <span className="text-on-surface-variant font-mono tabular-nums">
+        Showing {(page - 1) * limit + 1}–{Math.min(page * limit, total)} of {total}
       </span>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <button
+          type="button"
           onClick={() => onPageChange(Math.max(1, page - 1))}
           disabled={page === 1}
-          className="border-outline-variant text-on-surface-variant rounded border-[0.5px] p-2 disabled:opacity-30"
+          aria-label="Previous page"
+          className="border-border bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high inline-flex size-7 items-center justify-center rounded-md border transition-colors disabled:pointer-events-none disabled:opacity-40"
         >
-          <span className="material-symbols-outlined">chevron_left</span>
+          <ChevronLeft className="size-4" aria-hidden />
         </button>
-        <span className="text-body-md text-on-surface-variant px-2">
+        <span className="text-on-surface-variant px-2 font-mono tabular-nums">
           Page {page} of {totalPages}
         </span>
         <button
+          type="button"
           onClick={() => onPageChange(Math.min(totalPages, page + 1))}
           disabled={page === totalPages}
-          className="border-outline-variant text-on-surface-variant rounded border-[0.5px] p-2 disabled:opacity-30"
+          aria-label="Next page"
+          className="border-border bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high inline-flex size-7 items-center justify-center rounded-md border transition-colors disabled:pointer-events-none disabled:opacity-40"
         >
-          <span className="material-symbols-outlined">chevron_right</span>
+          <ChevronRight className="size-4" aria-hidden />
         </button>
       </div>
     </footer>

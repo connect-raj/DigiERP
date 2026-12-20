@@ -2,10 +2,11 @@
 
 import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
+import { useBreadcrumbLabel } from '@/components/BreadcrumbContext';
 import { Button } from '@/components/ui/button';
 import { DetailCard } from '@/components/ui/DetailCard';
 import { StatusPill } from '@/components/ui/StatusPill';
-import { RegistrationMark } from '@/components/ui/RegistrationMark';
+import { DetailPageSkeleton } from '@/components/ui/Skeleton';
 import { showSuccessToast, showErrorToast } from '@/lib/toast';
 
 type InquiryStatus = 'NEW' | 'CONTACTED' | 'CONVERTED' | 'CLOSED';
@@ -66,6 +67,8 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
   const [convertState, setConvertState] = useState('');
   const [converting, setConverting] = useState(false);
   const [convertError, setConvertError] = useState<string | null>(null);
+
+  useBreadcrumbLabel(inquiry?.company);
 
   const fetchInquiry = async () => {
     try {
@@ -162,11 +165,7 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
   };
 
   if (loading) {
-    return (
-      <div className="text-on-surface-variant flex h-full items-center justify-center p-12">
-        <RegistrationMark size="lg" spinning />
-      </div>
-    );
+    return <DetailPageSkeleton kpiCount={0} cards={2} showTable={false} />;
   }
 
   if (error || !inquiry) {

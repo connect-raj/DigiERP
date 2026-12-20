@@ -6,7 +6,9 @@ import Link from 'next/link';
 import CustomerFormDrawer, { Customer } from '../_components/CustomerFormDrawer';
 import RecordPaymentModal from '../../payments/_components/RecordPaymentModal';
 import AllocatePaymentsModal from '../../payments/_components/AllocatePaymentsModal';
-import { RegistrationMark } from '@/components/ui/RegistrationMark';
+import { useBreadcrumbLabel } from '@/components/BreadcrumbContext';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DetailPageSkeleton } from '@/components/ui/Skeleton';
 import { DetailCard } from '@/components/ui/DetailCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { StatusPill, type Status } from '@/components/ui/StatusPill';
@@ -118,6 +120,9 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
   );
   const [editingInvoiceNameId, setEditingInvoiceNameId] = useState<string | null>(null);
   const [deletingInvoiceNameId, setDeletingInvoiceNameId] = useState<string | null>(null);
+  const [confirmDeleteInvoiceNameId, setConfirmDeleteInvoiceNameId] = useState<string | null>(null);
+
+  useBreadcrumbLabel(customer?.firmName);
   const [invoiceNameInput, setInvoiceNameInput] = useState('');
   const [savingInvoiceName, setSavingInvoiceName] = useState(false);
   const [addingInvoiceName, setAddingInvoiceName] = useState(false);
@@ -265,11 +270,15 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
     }
   };
 
-  const deleteInvoiceName = async (nameId: string) => {
-    if (!window.confirm('Delete this invoice name override?')) return;
+  const deleteInvoiceName = (nameId: string) => {
+    setConfirmDeleteInvoiceNameId(nameId);
+  };
+
+  const confirmDeleteInvoiceName = async () => {
+    if (!confirmDeleteInvoiceNameId) return;
     try {
-      setDeletingInvoiceNameId(nameId);
-      const res = await fetch(`/api/customers/${id}/invoice-names/${nameId}`, {
+      setDeletingInvoiceNameId(confirmDeleteInvoiceNameId);
+      const res = await fetch(`/api/customers/${id}/invoice-names/${confirmDeleteInvoiceNameId}`, {
         method: 'DELETE',
       });
       const data = await res.json();
@@ -278,6 +287,7 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
         return;
       }
       showSuccessToast('Invoice name deleted');
+      setConfirmDeleteInvoiceNameId(null);
       fetchData();
     } catch (err) {
       console.error('Failed to delete invoice name', err);
@@ -290,17 +300,24 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [custRes, pricesRes, historyRes, dispatchRes, invoicesRes, paymentsRes, invoiceNamesRes] =
-        await Promise.all([
-          fetch(`/api/customers/${id}`),
-          fetch(`/api/customers/${id}/prices`),
-          fetch(`/api/customers/${id}/price-history`),
-          // Only the 5 most recent are shown below; default page-1 (10, date-desc) already covers that.
-          fetch(`/api/dispatch-entries?customerId=${id}`),
-          fetch(`/api/invoices?customerId=${id}`),
-          fetch(`/api/customers/${id}/payments`),
-          fetch(`/api/customers/${id}/invoice-names`),
-        ]);
+      const [
+        custRes,
+        pricesRes,
+        historyRes,
+        dispatchRes,
+        invoicesRes,
+        paymentsRes,
+        invoiceNamesRes,
+      ] = await Promise.all([
+        fetch(`/api/customers/${id}`),
+        fetch(`/api/customers/${id}/prices`),
+        fetch(`/api/customers/${id}/price-history`),
+        // Only the 5 most recent are shown below; default page-1 (10, date-desc) already covers that.
+        fetch(`/api/dispatch-entries?customerId=${id}`),
+        fetch(`/api/invoices?customerId=${id}`),
+        fetch(`/api/customers/${id}/payments`),
+        fetch(`/api/customers/${id}/invoice-names`),
+      ]);
 
       // The customer record is required; if it fails, surface the error.
       const custData = custRes.ok ? await custRes.json() : null;
@@ -393,11 +410,7 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
   }, []);
 
   if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center p-12">
-        <RegistrationMark size="lg" spinning />
-      </div>
-    );
+    return <DetailPageSkeleton kpiCount={4} cards={2} showTable />;
   }
 
   if (error || !customer) {
@@ -719,9 +732,7 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
                   <tbody className="divide-border divide-y">
                     {invoiceNames.map((entry) => (
                       <tr key={entry.id} className="hover:bg-surface-container transition-colors">
-                        <td className="text-on-surface px-5 py-3 font-medium">
-                          {entry.line.name}
-                        </td>
+                        <td className="text-on-surface px-5 py-3 font-medium">{entry.line.name}</td>
                         <td className="text-on-surface-variant px-5 py-3">{entry.line.kind}</td>
                         <td className="text-on-surface px-5 py-3">
                           {editingInvoiceNameId === entry.id ? (
@@ -1119,6 +1130,20 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
         onSuccess={fetchData}
         customerId={customer.id}
         customerName={customer.firmName}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteInvoiceNameId)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDeleteInvoiceNameId(null);
+        }}
+        title="Delete invoice name override?"
+        description="Future invoices for this product line will revert to using the line's default name."
+        confirmLabel="Delete"
+        loading={Boolean(
+          confirmDeleteInvoiceNameId && deletingInvoiceNameId === confirmDeleteInvoiceNameId
+        )}
+        onConfirm={confirmDeleteInvoiceName}
       />
     </div>
   );

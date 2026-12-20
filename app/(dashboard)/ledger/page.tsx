@@ -3,8 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/Combobox';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { FilterSelect } from '@/components/ui/ListToolbar';
 import { LedgerView } from '../_components/LedgerView';
 
 type Customer = { id: string; firmName: string };
@@ -27,18 +27,16 @@ export default function LedgerPage() {
   return (
     <div className="flex flex-col gap-6 pb-12">
       <div className="flex flex-wrap items-center gap-3">
-        <FilterSelect
+        <Combobox
+          options={customers.map((c) => ({ value: c.id, label: c.firmName }))}
           value={customerId}
-          onChange={(e) => setCustomerId(e.target.value)}
-          className="min-w-[240px]"
-        >
-          <option value="">Select a customer…</option>
-          {customers.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.firmName}
-            </option>
-          ))}
-        </FilterSelect>
+          onValueChange={setCustomerId}
+          resetValue=""
+          resetLabel="Clear selection"
+          placeholder="Select a customer…"
+          searchPlaceholder="Search customer..."
+          className="min-w-[260px]"
+        />
         {selected && (
           <Button asChild variant="outline" size="sm">
             <Link href={`/customers/${selected.id}`}>View customer</Link>

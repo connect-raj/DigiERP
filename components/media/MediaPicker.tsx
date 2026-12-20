@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import Pagination from '@/components/ui/Pagination';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { MediaGridSkeleton } from '@/components/ui/Skeleton';
 import { showErrorToast, showSuccessToast } from '@/lib/toast';
 
 const PAGE_LIMIT = 12;
@@ -132,11 +133,7 @@ export default function MediaPicker({ open, onClose, onSelect }: MediaPickerProp
           </div>
 
           {loading ? (
-            <div className="text-on-surface-variant flex items-center justify-center py-12">
-              <span className="material-symbols-outlined animate-spin text-[24px]">
-                progress_activity
-              </span>
-            </div>
+            <MediaGridSkeleton count={8} className="grid-cols-3 gap-3 sm:grid-cols-4" />
           ) : assets.length === 0 ? (
             <EmptyState
               icon={<span className="material-symbols-outlined text-[32px]">perm_media</span>}

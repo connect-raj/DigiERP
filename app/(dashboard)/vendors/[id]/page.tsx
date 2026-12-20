@@ -3,7 +3,9 @@
 import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { RegistrationMark } from '@/components/ui/RegistrationMark';
+import { useBreadcrumbLabel } from '@/components/BreadcrumbContext';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DetailPageSkeleton } from '@/components/ui/Skeleton';
 import { DetailCard } from '@/components/ui/DetailCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/button';
@@ -49,7 +51,10 @@ export default function VendorDetailPage({ params }: { params: Promise<{ id: str
   const [linkPreferred, setLinkPreferred] = useState(false);
   const [saving, setSaving] = useState(false);
   const [unlinkingId, setUnlinkingId] = useState<string | null>(null);
+  const [confirmUnlinkId, setConfirmUnlinkId] = useState<string | null>(null);
   const [purchaseCount, setPurchaseCount] = useState<number | null>(null);
+
+  useBreadcrumbLabel(vendor?.name);
 
   const fetchVendor = async () => {
     try {
@@ -134,17 +139,24 @@ export default function VendorDetailPage({ params }: { params: Promise<{ id: str
     }
   };
 
-  const handleUnlink = async (productId: string) => {
-    if (!window.confirm('Unlink this product from the vendor?')) return;
+  const handleUnlink = (productId: string) => {
+    setConfirmUnlinkId(productId);
+  };
+
+  const confirmUnlink = async () => {
+    if (!confirmUnlinkId) return;
     try {
-      setUnlinkingId(productId);
-      const res = await fetch(`/api/vendors/${id}/products/${productId}`, { method: 'DELETE' });
+      setUnlinkingId(confirmUnlinkId);
+      const res = await fetch(`/api/vendors/${id}/products/${confirmUnlinkId}`, {
+        method: 'DELETE',
+      });
       const data = await res.json();
       if (!res.ok) {
         showErrorToast(data, 'Failed to unlink product');
         return;
       }
       showSuccessToast('Product unlinked');
+      setConfirmUnlinkId(null);
       fetchVendor();
     } catch (err) {
       console.error('Failed to unlink product', err);
@@ -155,11 +167,7 @@ export default function VendorDetailPage({ params }: { params: Promise<{ id: str
   };
 
   if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center p-12">
-        <RegistrationMark size="lg" spinning />
-      </div>
-    );
+    return <DetailPageSkeleton kpiCount={2} cards={2} showTable />;
   }
 
   if (error || !vendor) {
@@ -315,6 +323,18 @@ export default function VendorDetailPage({ params }: { params: Promise<{ id: str
           )}
         </DetailCard>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmUnlinkId)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmUnlinkId(null);
+        }}
+        title="Unlink product?"
+        description="Unlink this product from the vendor? You can re-link it later if needed."
+        confirmLabel="Unlink"
+        loading={Boolean(confirmUnlinkId && unlinkingId === confirmUnlinkId)}
+        onConfirm={confirmUnlink}
+      />
     </div>
   );
 }
