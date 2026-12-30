@@ -71,12 +71,19 @@ export class VendorRepository {
     products: Array<{ productId: string; isPreferred?: boolean }>
   ): Promise<number> {
     return prisma.$transaction(async (tx: import('@prisma/client').Prisma.TransactionClient) => {
-      const preferredProducts = products.filter((p) => p.isPreferred === true);
+      const preferredProductIds = [
+        ...new Set(products.filter((p) => p.isPreferred === true).map((p) => p.productId)),
+      ];
 
-      // If any of the incoming products are preferred, clear existing preferred flag for this vendor
-      if (preferredProducts.length > 0) {
+      // At most one preferred vendor per product: clear other vendors' preferred flag for
+      // each product being marked preferred, without touching this vendor's other products.
+      if (preferredProductIds.length > 0) {
         await tx.vendorProduct.updateMany({
-          where: { vendorId, isPreferred: true },
+          where: {
+            productId: { in: preferredProductIds },
+            vendorId: { not: vendorId },
+            isPreferred: true,
+          },
           data: { isPreferred: false },
         });
       }

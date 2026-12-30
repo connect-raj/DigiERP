@@ -165,6 +165,94 @@ describe('VendorRepository', () => {
       expect(prisma.$transaction).toHaveBeenCalled();
       expect(result).toBe(2);
     });
+
+    it('clears preferred on other vendors for the same product without touching this vendor other products', async () => {
+      type LinkRow = { vendorId: string; productId: string; isPreferred: boolean };
+      const rows: LinkRow[] = [
+        { vendorId: 'vendor-a', productId: 'prod-p', isPreferred: true },
+        { vendorId: 'vendor-b', productId: 'prod-p', isPreferred: false },
+        { vendorId: 'vendor-b', productId: 'prod-q', isPreferred: true },
+      ];
+
+      const tx = {
+        vendorProduct: {
+          updateMany: vi.fn(
+            async ({
+              where,
+              data,
+            }: {
+              where: {
+                vendorId?: string | { not?: string };
+                productId?: string | { in?: string[] };
+                isPreferred?: boolean;
+              };
+              data: { isPreferred: boolean };
+            }) => {
+              let count = 0;
+              for (const row of rows) {
+                const vendorMatch =
+                  where.vendorId === undefined
+                    ? true
+                    : typeof where.vendorId === 'string'
+                      ? row.vendorId === where.vendorId
+                      : row.vendorId !== where.vendorId.not;
+                const productMatch =
+                  where.productId === undefined
+                    ? true
+                    : typeof where.productId === 'string'
+                      ? row.productId === where.productId
+                      : (where.productId.in?.includes(row.productId) ?? false);
+                const prefMatch =
+                  where.isPreferred === undefined ? true : row.isPreferred === where.isPreferred;
+                if (vendorMatch && productMatch && prefMatch) {
+                  row.isPreferred = data.isPreferred;
+                  count += 1;
+                }
+              }
+              return { count };
+            }
+          ),
+          upsert: vi.fn(
+            async ({
+              where,
+              create,
+              update,
+            }: {
+              where: { vendorId_productId: { vendorId: string; productId: string } };
+              create: LinkRow;
+              update: { isPreferred: boolean };
+            }) => {
+              const existing = rows.find(
+                (r) =>
+                  r.vendorId === where.vendorId_productId.vendorId &&
+                  r.productId === where.vendorId_productId.productId
+              );
+              if (existing) {
+                existing.isPreferred = update.isPreferred;
+                return existing;
+              }
+              rows.push({ ...create });
+              return create;
+            }
+          ),
+        },
+      };
+
+      vi.mocked(prisma.$transaction).mockImplementation((async (fn: (client: typeof tx) => unknown) =>
+        fn(tx)) as unknown as typeof prisma.$transaction);
+
+      await vendorRepository.linkProducts('vendor-b', [{ productId: 'prod-p', isPreferred: true }]);
+
+      expect(rows.find((r) => r.vendorId === 'vendor-a' && r.productId === 'prod-p')?.isPreferred).toBe(
+        false
+      );
+      expect(rows.find((r) => r.vendorId === 'vendor-b' && r.productId === 'prod-p')?.isPreferred).toBe(
+        true
+      );
+      expect(rows.find((r) => r.vendorId === 'vendor-b' && r.productId === 'prod-q')?.isPreferred).toBe(
+        true
+      );
+    });
   });
 
   describe('unlinkProduct', () => {
