@@ -40,9 +40,9 @@ export const GET = asyncHandler(
     const formattedStockTxns = purchase.stockTxns.map((txn) => ({
       productId: txn.productId,
       productName: txn.product.name,
-      changeQty: txn.changeQty,
-      stockBefore: txn.stockBefore,
-      stockAfter: txn.stockAfter,
+      changeQty: Number(txn.changeQty),
+      stockBefore: Number(txn.stockBefore),
+      stockAfter: Number(txn.stockAfter),
       reason: txn.reason,
       createdAt: txn.createdAt,
     }));
@@ -53,12 +53,18 @@ export const GET = asyncHandler(
       const { taxClassId, taxClass: _taxClass, line: _line, ...restProduct } = item.product;
       return {
         ...item,
+        quantity: Number(item.quantity),
+        unitPrice: Number(item.unitPrice),
+        cgst: Number(item.cgst),
+        sgst: Number(item.sgst),
+        igst: Number(item.igst),
+        lineTotal: Number(item.lineTotal),
         product: {
           ...restProduct,
           taxClass: {
             name: effectiveTaxClass.name,
             hsnCode: effectiveTaxClass.hsnCode,
-            gstRate: effectiveTaxClass.gstRate,
+            gstRate: Number(effectiveTaxClass.gstRate),
             isOverride: taxClassId !== null,
           },
         },
@@ -69,6 +75,9 @@ export const GET = asyncHandler(
     const { stockTxns: _, items: _items, ...restPurchase } = purchase;
     const response = {
       ...restPurchase,
+      totalAmount: Number(restPurchase.totalAmount),
+      totalGst: Number(restPurchase.totalGst),
+      paidAmount: Number(restPurchase.paidAmount),
       items: formattedItems,
       stockTransactions: formattedStockTxns,
     };
@@ -143,7 +152,7 @@ export const DELETE = asyncHandler(
           purchaseId: purchase.id,
         });
 
-        stockReversed.push({ productId: product.id, qty: item.quantity });
+        stockReversed.push({ productId: product.id, qty: itemQty });
       }
 
       await tx.stockTransaction.createMany({ data: stockTxnData });

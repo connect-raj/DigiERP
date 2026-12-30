@@ -87,6 +87,9 @@ export const GET = asyncHandler(async (request: NextRequest) => {
 
   const formattedPurchases = purchases.map((p) => ({
     ...p,
+    totalAmount: Number(p.totalAmount),
+    totalGst: Number(p.totalGst),
+    paidAmount: Number(p.paidAmount),
     itemCount: p._count.items,
   }));
 
@@ -236,5 +239,22 @@ export const POST = asyncHandler(async (request: NextRequest) => {
     return purchase;
   });
 
-  return successResponse(result, 201);
+  return successResponse(
+    {
+      ...result,
+      totalAmount: Number(result.totalAmount),
+      totalGst: Number(result.totalGst),
+      paidAmount: Number(result.paidAmount),
+      items: (result.items ?? []).map((item) => ({
+        ...item,
+        quantity: Number(item.quantity),
+        unitPrice: Number(item.unitPrice),
+        cgst: Number(item.cgst),
+        sgst: Number(item.sgst),
+        igst: Number(item.igst),
+        lineTotal: Number(item.lineTotal),
+      })),
+    },
+    201
+  );
 });

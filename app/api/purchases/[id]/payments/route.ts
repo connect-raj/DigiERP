@@ -33,7 +33,7 @@ export const GET = asyncHandler(
       orderBy: { date: 'desc' },
     });
 
-    return successResponse(payments);
+    return successResponse(payments.map((p) => ({ ...p, amount: Number(p.amount) })));
   }
 );
 
@@ -105,8 +105,8 @@ export const POST = asyncHandler(
       });
 
       return {
-        payment,
-        purchase: updatedPurchase,
+        payment: { ...payment, amount: Number(payment.amount) },
+        purchase: { ...updatedPurchase, paidAmount: Number(updatedPurchase.paidAmount) },
       };
     });
 
