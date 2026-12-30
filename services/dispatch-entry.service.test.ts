@@ -249,6 +249,23 @@ describe('DispatchEntryService', () => {
 
       expect(result.warning).toBeUndefined();
     });
+
+    it('omits the warning key when creditLimit is 0 (no limit set)', async () => {
+      vi.mocked(customerRepository.getPendingTotal).mockResolvedValue(50000);
+      vi.spyOn(dispatchEntryRepository, 'findCustomerById').mockResolvedValue({
+        ...gujaratCustomer,
+        creditLimit: 0,
+      } as never);
+      vi.spyOn(dispatchEntryRepository, 'findProductsByIds').mockResolvedValue([product as never]);
+      vi.spyOn(dispatchEntryRepository, 'findCustomerPrices').mockResolvedValue([]);
+      vi.spyOn(dispatchEntryRepository, 'createWithStockDecrement').mockResolvedValue({
+        id: 'entry-1',
+      } as never);
+
+      const result = await dispatchEntryService.create(baseInput);
+
+      expect(result.warning).toBeUndefined();
+    });
   });
 
   describe('cancel', () => {
