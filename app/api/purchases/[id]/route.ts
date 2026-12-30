@@ -126,27 +126,31 @@ export const DELETE = asyncHandler(
         data: { isCancelled: true },
       });
 
-      const freshProducts = await tx.product.findMany({ where: { id: { in: productIds } } });
-      const runningStock = new Map(freshProducts.map((p) => [p.id, Number(p.currentStock)]));
-
       const stockReversed = [];
       const stockTxnData = [];
 
       for (const { item, product } of reversedItems) {
-        const freshStock = runningStock.get(product.id)!;
         const itemQty = Number(item.quantity);
 
-        if (freshStock - itemQty < 0) {
+        const decremented = await tx.product.updateMany({
+          where: { id: product.id, currentStock: { gte: itemQty } },
+          data: { currentStock: { decrement: itemQty } },
+        });
+        if (decremented.count === 0) {
           throw new BadRequestError('INSUFFICIENT_STOCK_FOR_CANCELLATION');
         }
 
-        const stockAfter = freshStock - itemQty;
-        runningStock.set(product.id, stockAfter);
+        const updated = await tx.product.findUniqueOrThrow({
+          where: { id: product.id },
+          select: { currentStock: true },
+        });
+        const stockAfter = Number(updated.currentStock);
+        const stockBefore = Number((stockAfter + itemQty).toFixed(3));
 
         stockTxnData.push({
           productId: product.id,
           changeQty: -itemQty,
-          stockBefore: freshStock,
+          stockBefore,
           stockAfter,
           reason: 'PURCHASE_CANCELLED',
           purchaseId: purchase.id,
@@ -156,10 +160,6 @@ export const DELETE = asyncHandler(
       }
 
       await tx.stockTransaction.createMany({ data: stockTxnData });
-
-      for (const [productId, finalStock] of runningStock) {
-        await tx.product.update({ where: { id: productId }, data: { currentStock: finalStock } });
-      }
 
       return { success: true, stockReversed };
     });

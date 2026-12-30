@@ -5,7 +5,7 @@ import { Prisma } from '@prisma/client';
 vi.mock('@/lib/prisma', () => ({
   default: {
     purchase: { findUnique: vi.fn(), update: vi.fn() },
-    product: { findMany: vi.fn(), update: vi.fn() },
+    product: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
     stockTransaction: { createMany: vi.fn() },
     $transaction: vi.fn(),
   },
@@ -98,7 +98,8 @@ describe('/api/purchases/[id] — Decimal serialization', () => {
       fn(prisma)) as unknown as typeof prisma.$transaction);
     vi.mocked(prisma.purchase.update).mockResolvedValue({ id: 'p-1', isCancelled: true } as never);
     vi.mocked(prisma.stockTransaction.createMany).mockResolvedValue({ count: 1 } as never);
-    vi.mocked(prisma.product.update).mockResolvedValue({
+    vi.mocked(prisma.product.updateMany).mockResolvedValue({ count: 1 } as never);
+    vi.mocked(prisma.product.findUniqueOrThrow).mockResolvedValue({
       currentStock: new Prisma.Decimal('7.000'),
     } as never);
 
@@ -110,5 +111,92 @@ describe('/api/purchases/[id] — Decimal serialization', () => {
     expect(response.status).toBe(200);
     expect(typeof body.data.stockReversed[0].qty).toBe('number');
     expect(body.data.stockReversed[0].qty).toBe(3);
+  });
+
+  it('uses atomic conditional decrement in DELETE and rejects when stock would go negative', async () => {
+    let stock = 10;
+    vi.mocked(prisma.purchase.findUnique).mockResolvedValue({
+      id: 'p-1',
+      isCancelled: false,
+      items: [
+        { productId: 'prod-1', quantity: new Prisma.Decimal('4.000') },
+        { productId: 'prod-1', quantity: new Prisma.Decimal('3.000') },
+      ],
+    } as never);
+    vi.mocked(prisma.product.findMany).mockResolvedValue([
+      { id: 'prod-1', currentStock: new Prisma.Decimal('10.000') },
+    ] as never);
+    vi.mocked(prisma.$transaction).mockImplementation((async (fn: (tx: typeof prisma) => unknown) =>
+      fn(prisma)) as unknown as typeof prisma.$transaction);
+    vi.mocked(prisma.purchase.update).mockResolvedValue({ id: 'p-1', isCancelled: true } as never);
+    vi.mocked(prisma.product.updateMany).mockImplementation((async (args: {
+      where: { currentStock?: { gte?: number } };
+      data: { currentStock: { decrement: number } };
+    }) => {
+      const qty = args.data.currentStock.decrement;
+      if (stock < (args.where.currentStock?.gte ?? qty)) return { count: 0 };
+      stock -= qty;
+      return { count: 1 };
+    }) as unknown as typeof prisma.product.updateMany);
+    vi.mocked(prisma.product.findUniqueOrThrow).mockImplementation((async () => ({
+      currentStock: new Prisma.Decimal(stock),
+    })) as unknown as typeof prisma.product.findUniqueOrThrow);
+    vi.mocked(prisma.stockTransaction.createMany).mockResolvedValue({ count: 2 } as never);
+
+    const response = await DELETE(new NextRequest('http://localhost/api/purchases/p-1'), {
+      params: Promise.resolve({ id: 'p-1' }),
+    });
+    expect(response.status).toBe(200);
+    expect(prisma.product.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: 'prod-1', currentStock: { gte: 4 } },
+      data: { currentStock: { decrement: 4 } },
+    });
+    expect(prisma.product.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { id: 'prod-1', currentStock: { gte: 3 } },
+      data: { currentStock: { decrement: 3 } },
+    });
+    expect(stock).toBe(3);
+    expect(prisma.stockTransaction.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          productId: 'prod-1',
+          changeQty: -4,
+          stockBefore: 10,
+          stockAfter: 6,
+          reason: 'PURCHASE_CANCELLED',
+          purchaseId: 'p-1',
+        },
+        {
+          productId: 'prod-1',
+          changeQty: -3,
+          stockBefore: 6,
+          stockAfter: 3,
+          reason: 'PURCHASE_CANCELLED',
+          purchaseId: 'p-1',
+        },
+      ],
+    });
+  });
+
+  it('rejects DELETE with INSUFFICIENT_STOCK_FOR_CANCELLATION if conditional decrement matches 0 rows', async () => {
+    vi.mocked(prisma.purchase.findUnique).mockResolvedValue({
+      id: 'p-1',
+      isCancelled: false,
+      items: [{ productId: 'prod-1', quantity: new Prisma.Decimal('5.000') }],
+    } as never);
+    vi.mocked(prisma.product.findMany).mockResolvedValue([
+      { id: 'prod-1', currentStock: new Prisma.Decimal('10.000') },
+    ] as never);
+    vi.mocked(prisma.$transaction).mockImplementation((async (fn: (tx: typeof prisma) => unknown) =>
+      fn(prisma)) as unknown as typeof prisma.$transaction);
+    vi.mocked(prisma.purchase.update).mockResolvedValue({ id: 'p-1', isCancelled: true } as never);
+    vi.mocked(prisma.product.updateMany).mockResolvedValue({ count: 0 } as never);
+
+    const response = await DELETE(new NextRequest('http://localhost/api/purchases/p-1'), {
+      params: Promise.resolve({ id: 'p-1' }),
+    });
+    const body = await response.json();
+    expect(response.status).toBe(400);
+    expect(body.error.message).toBe('INSUFFICIENT_STOCK_FOR_CANCELLATION');
   });
 });

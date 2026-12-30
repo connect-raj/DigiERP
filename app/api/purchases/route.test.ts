@@ -210,3 +210,94 @@ describe('/api/purchases — Decimal serialization', () => {
     expect(typeof item.lineTotal).toBe('number');
   });
 });
+
+describe('POST /api/purchases — atomic stock increment', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.mocked(prisma.vendor.findUnique).mockResolvedValue(vendor as never);
+    vi.mocked(prisma.settings.findFirst).mockResolvedValue(settings as never);
+  });
+
+  it('uses atomic increment sequentially for two lines of the same product with cumulative stockBefore/After', async () => {
+    let stock = 10;
+    vi.mocked(prisma.product.findMany).mockResolvedValue([
+      {
+        id: productId,
+        name: 'Wiper Blade',
+        currentStock: new Prisma.Decimal('10.000'),
+        taxClassId: null,
+        taxClass: null,
+        line: { taxClass: { name: 'Spares', hsnCode: '8443', gstRate: new Prisma.Decimal('18') } },
+      },
+    ] as never);
+    vi.mocked(prisma.purchase.findFirst).mockResolvedValue(null);
+    vi.mocked(prisma.$transaction).mockImplementation((async (fn: (tx: typeof prisma) => unknown) =>
+      fn(prisma)) as unknown as typeof prisma.$transaction);
+    vi.mocked(prisma.purchase.create).mockResolvedValue({
+      id: 'purchase-1',
+      totalAmount: new Prisma.Decimal('1000'),
+      totalGst: new Prisma.Decimal('180'),
+      paidAmount: new Prisma.Decimal('0'),
+      items: [],
+      vendor,
+    } as never);
+    vi.mocked(prisma.product.update).mockImplementation((async (args: {
+      data: { currentStock?: { increment?: number } | number };
+    }) => {
+      if (typeof args.data.currentStock === 'object' && args.data.currentStock.increment) {
+        stock += args.data.currentStock.increment;
+      } else if (typeof args.data.currentStock === 'number') {
+        stock = args.data.currentStock;
+      }
+      return { currentStock: new Prisma.Decimal(stock) };
+    }) as unknown as typeof prisma.product.update);
+    vi.mocked(prisma.stockTransaction.createMany).mockResolvedValue({ count: 2 } as never);
+
+    const response = await POST(
+      buildRequest({
+        vendorId,
+        vendorInvoiceNo: 'INV-DUP',
+        date: new Date('2026-07-01').toISOString(),
+        items: [
+          { productId, quantity: 3, unitPrice: 100 },
+          { productId, quantity: 5, unitPrice: 120 },
+        ],
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect(prisma.product.update).toHaveBeenCalledTimes(2);
+    expect(prisma.product.update).toHaveBeenNthCalledWith(1, {
+      where: { id: productId },
+      data: { currentStock: { increment: 3 } },
+      select: { currentStock: true },
+    });
+    expect(prisma.product.update).toHaveBeenNthCalledWith(2, {
+      where: { id: productId },
+      data: { currentStock: { increment: 5 } },
+      select: { currentStock: true },
+    });
+    expect(stock).toBe(18);
+    expect(prisma.stockTransaction.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          productId,
+          changeQty: 3,
+          stockBefore: 10,
+          stockAfter: 13,
+          reason: 'PURCHASE',
+          purchaseId: 'purchase-1',
+        },
+        {
+          productId,
+          changeQty: 5,
+          stockBefore: 13,
+          stockAfter: 18,
+          reason: 'PURCHASE',
+          purchaseId: 'purchase-1',
+        },
+      ],
+    });
+  });
+});
