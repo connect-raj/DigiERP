@@ -27,6 +27,7 @@ export default function CustomersPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [stateFilter, setStateFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
 
@@ -40,6 +41,7 @@ export default function CustomersPage() {
       setLoading(true);
       const url = new URL('/api/customers', window.location.origin);
       if (search) url.searchParams.append('search', search);
+      if (stateFilter.trim()) url.searchParams.append('state', stateFilter.trim());
       url.searchParams.append('page', String(page));
       url.searchParams.append('limit', String(PAGE_LIMIT));
       const res = await fetch(url.toString());
@@ -62,12 +64,12 @@ export default function CustomersPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPage(1);
-  }, [search]);
+  }, [search, stateFilter]);
 
   useEffect(() => {
     // eslint-disable-next-line
     fetchCustomers();
-  }, [search, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [search, stateFilter, page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openCreateDrawer = () => {
     setEditingCustomer(null);
@@ -138,9 +140,22 @@ export default function CustomersPage() {
         accessorFn: (c) => [c.city, c.state].filter(Boolean).join(', '),
         header: 'City / State',
         cell: ({ row }) => (
-          <span className="text-on-surface-variant">
-            {[row.original.city, row.original.state].filter(Boolean).join(', ') || '—'}
-          </span>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-on-surface-variant">
+              {[row.original.city, row.original.state].filter(Boolean).join(', ') || '—'}
+            </span>
+            {row.original.gstType && (
+              <span
+                className={`w-fit rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${
+                  row.original.gstType === 'CGST_SGST'
+                    ? 'bg-accent-cyan/15 text-accent-cyan'
+                    : 'bg-accent-yellow/15 text-accent-yellow'
+                }`}
+              >
+                {row.original.gstType === 'CGST_SGST' ? 'CGST/SGST' : 'IGST'}
+              </span>
+            )}
+          </div>
         ),
       },
       {
@@ -170,9 +185,16 @@ export default function CustomersPage() {
           const outstanding = Math.max(0, Number(row.original.pendingTotal ?? 0));
           const limit = Number(row.original.creditLimit);
           return (
-            <span className={`font-mono font-semibold ${outstandingColor(outstanding, limit)}`}>
-              {formatINR(outstanding)}
-            </span>
+            <div className="flex flex-col items-end gap-0.5">
+              <span className={`font-mono font-semibold ${outstandingColor(outstanding, limit)}`}>
+                {formatINR(outstanding)}
+              </span>
+              {row.original.isCreditBreached && (
+                <span className="bg-status-error/15 text-status-error rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
+                  Limit Breached
+                </span>
+              )}
+            </div>
           );
         },
       },
@@ -228,6 +250,16 @@ export default function CustomersPage() {
         search={search}
         onSearchChange={setSearch}
         searchPlaceholder="Firm name, city, or GSTIN..."
+        filters={
+          <input
+            type="text"
+            value={stateFilter}
+            onChange={(e) => setStateFilter(e.target.value)}
+            placeholder="Filter by state..."
+            aria-label="Filter by state"
+            className="bg-surface-container-low border-border text-on-surface placeholder:text-on-surface-variant/60 focus:border-ring h-9 rounded-lg border px-3 text-sm outline-none"
+          />
+        }
         actions={
           <Button onClick={openCreateDrawer}>
             <span className="material-symbols-outlined text-[18px]">add</span>

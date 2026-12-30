@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { customerService } from './customer.service';
 import { customerRepository } from '@/repositories/customer.repository';
 import { productRepository } from '@/repositories/product.repository';
+import { settingsRepository } from '@/repositories/settings.repository';
 import { NotFoundError } from '@/lib/errors';
 
 vi.mock('@/repositories/customer.repository', () => ({
@@ -24,18 +25,78 @@ vi.mock('@/repositories/product.repository', () => ({
   },
 }));
 
+vi.mock('@/repositories/settings.repository', () => ({
+  settingsRepository: {
+    find: vi.fn(),
+  },
+}));
+
+const gujaratSettings = {
+  id: 1,
+  companyName: 'Test Co',
+  companyAddress: 'Addr',
+  companyState: 'Gujarat',
+  companyGstin: '24AAAAA0000A1Z5',
+  companyPan: null,
+  financialYearStart: 4,
+};
+
 const customer = {
   id: 'cust-1',
   firmName: 'Test Firm',
   state: 'Gujarat',
   gstin: null,
-  outstandingBalance: 0,
+  pendingTotal: 0,
   creditLimit: 100000,
 };
 
 describe('CustomerService', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(settingsRepository, 'find').mockResolvedValue(gujaratSettings as never);
+  });
+
+  describe('getAll', () => {
+    it('adds gstType and isCreditBreached to every customer in the list', async () => {
+      vi.spyOn(customerRepository, 'findAll').mockResolvedValue({
+        data: [
+          { ...customer, id: 'c1', state: 'Gujarat', creditLimit: 0, pendingTotal: 500000 },
+          {
+            ...customer,
+            id: 'c2',
+            state: 'Maharashtra',
+            creditLimit: 100000,
+            pendingTotal: 150000,
+          },
+          { ...customer, id: 'c3', state: 'gujarat', creditLimit: 100000, pendingTotal: 50000 },
+        ],
+        total: 3,
+      } as never);
+
+      const result = await customerService.getAll({ state: 'Gujarat', skip: 0, take: 10 });
+
+      expect(customerRepository.findAll).toHaveBeenCalledWith({
+        state: 'Gujarat',
+        skip: 0,
+        take: 10,
+      });
+      expect(result.total).toBe(3);
+      expect(result.data[0]).toMatchObject({
+        id: 'c1',
+        gstType: 'CGST_SGST',
+        isCreditBreached: false,
+      });
+      expect(result.data[1]).toMatchObject({
+        id: 'c2',
+        gstType: 'IGST',
+        isCreditBreached: true,
+      });
+      expect(result.data[2]).toMatchObject({
+        id: 'c3',
+        gstType: 'CGST_SGST',
+        isCreditBreached: false,
+      });
+    });
   });
 
   describe('getById', () => {
@@ -44,9 +105,21 @@ describe('CustomerService', () => {
       await expect(customerService.getById('missing')).rejects.toThrow(NotFoundError);
     });
 
-    it('returns the customer when found', async () => {
-      vi.spyOn(customerRepository, 'findById').mockResolvedValue(customer as never);
-      await expect(customerService.getById('cust-1')).resolves.toEqual(customer);
+    it('returns the customer with derived gstType and isCreditBreached', async () => {
+      vi.spyOn(customerRepository, 'findById').mockResolvedValue({
+        ...customer,
+        state: 'Maharashtra',
+        creditLimit: 10000,
+        pendingTotal: 25000,
+      } as never);
+      await expect(customerService.getById('cust-1')).resolves.toMatchObject({
+        ...customer,
+        state: 'Maharashtra',
+        creditLimit: 10000,
+        pendingTotal: 25000,
+        gstType: 'IGST',
+        isCreditBreached: true,
+      });
     });
   });
 
