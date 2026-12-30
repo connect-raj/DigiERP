@@ -87,6 +87,9 @@ export const GET = asyncHandler(async (request: NextRequest) => {
 
   const formattedPurchases = purchases.map((p) => ({
     ...p,
+    totalAmount: Number(p.totalAmount),
+    totalGst: Number(p.totalGst),
+    paidAmount: Number(p.paidAmount),
     itemCount: p._count.items,
   }));
 
@@ -128,13 +131,13 @@ export const POST = asyncHandler(async (request: NextRequest) => {
     throw new BadRequestError('Company settings are not configured', 'SETTINGS_NOT_CONFIGURED');
   }
 
-  const productIds = data.items.map((item) => item.productId);
+  const uniqueProductIds = [...new Set(data.items.map((item) => item.productId))];
   const products = await prisma.product.findMany({
-    where: { id: { in: productIds } },
+    where: { id: { in: uniqueProductIds } },
     include: { taxClass: true, line: { include: { taxClass: true } } },
   });
 
-  if (products.length !== productIds.length) {
+  if (products.length !== uniqueProductIds.length) {
     throw new BadRequestError('One or more products not found');
   }
 
@@ -181,15 +184,17 @@ export const POST = asyncHandler(async (request: NextRequest) => {
     };
   });
 
-  const purchaseNo = await generatePurchaseNo();
+  const purchaseDate = new Date(data.date);
 
   const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const purchaseNo = await generatePurchaseNo(tx, purchaseDate, settings.financialYearStart);
+
     const purchase = await tx.purchase.create({
       data: {
         purchaseNo,
         vendorId: data.vendorId,
         vendorInvoiceNo: data.vendorInvoiceNo,
-        date: new Date(data.date),
+        date: purchaseDate,
         expectedDeliveryDate: data.expectedDeliveryDate
           ? new Date(data.expectedDeliveryDate)
           : undefined,
@@ -205,34 +210,47 @@ export const POST = asyncHandler(async (request: NextRequest) => {
       },
     });
 
-    const stockTxnData = data.items.map((item) => {
-      const product = productMap.get(item.productId)!;
-      const stockBefore = Number(product.currentStock);
-      const stockAfter = stockBefore + item.quantity;
+    const stockTxnData = [];
+    for (const item of data.items) {
+      const updated = await tx.product.update({
+        where: { id: item.productId },
+        data: { currentStock: { increment: item.quantity } },
+        select: { currentStock: true },
+      });
+      const stockAfter = Number(updated.currentStock);
+      const stockBefore = Number((stockAfter - item.quantity).toFixed(3));
 
-      return {
+      stockTxnData.push({
         productId: item.productId,
         changeQty: item.quantity,
         stockBefore,
         stockAfter,
         reason: 'PURCHASE',
         purchaseId: purchase.id,
-      };
-    });
+      });
+    }
 
     await tx.stockTransaction.createMany({ data: stockTxnData });
-
-    // last item for a given product wins, matching the prior sequential-update behavior
-    const finalStockByProduct = new Map<string, number>();
-    for (const txnItem of stockTxnData) {
-      finalStockByProduct.set(txnItem.productId, txnItem.stockAfter);
-    }
-    for (const [productId, finalStock] of finalStockByProduct) {
-      await tx.product.update({ where: { id: productId }, data: { currentStock: finalStock } });
-    }
 
     return purchase;
   });
 
-  return successResponse(result, 201);
+  return successResponse(
+    {
+      ...result,
+      totalAmount: Number(result.totalAmount),
+      totalGst: Number(result.totalGst),
+      paidAmount: Number(result.paidAmount),
+      items: (result.items ?? []).map((item) => ({
+        ...item,
+        quantity: Number(item.quantity),
+        unitPrice: Number(item.unitPrice),
+        cgst: Number(item.cgst),
+        sgst: Number(item.sgst),
+        igst: Number(item.igst),
+        lineTotal: Number(item.lineTotal),
+      })),
+    },
+    201
+  );
 });

@@ -37,6 +37,11 @@ export const PATCH = asyncHandler(
       },
     });
 
-    return successResponse(updatedPurchase);
+    return successResponse({
+      ...updatedPurchase,
+      totalAmount: Number(updatedPurchase.totalAmount),
+      totalGst: Number(updatedPurchase.totalGst),
+      paidAmount: Number(updatedPurchase.paidAmount),
+    });
   }
 );

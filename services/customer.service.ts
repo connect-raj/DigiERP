@@ -2,6 +2,9 @@ import { Prisma } from '@prisma/client';
 import { customerRepository } from '@/repositories/customer.repository';
 import { productRepository } from '@/repositories/product.repository';
 import { productLineRepository } from '@/repositories/product-line.repository';
+import { settingsRepository } from '@/repositories/settings.repository';
+import { determineGstType } from '@/lib/gst';
+import { toNumber, type Decimalish } from '@/lib/balance';
 import { NotFoundError, BadRequestError } from '@/lib/errors';
 import {
   CreateCustomerInput,
@@ -10,17 +13,46 @@ import {
   UpdateCustomerLineInvoiceNameInput,
 } from '@/validations/customer';
 
+function withDerivedFields<
+  T extends { state: string; creditLimit: Decimalish; pendingTotal: number },
+>(customer: T, companyState: string | null) {
+  const creditLimit = toNumber(customer.creditLimit);
+  return {
+    ...customer,
+    creditLimit,
+    gstType: companyState ? determineGstType(companyState, customer.state) : null,
+    isCreditBreached: creditLimit > 0 && customer.pendingTotal > creditLimit,
+  };
+}
+
 export class CustomerService {
-  async getAll(params: { search?: string; isActive?: boolean; skip?: number; take?: number }) {
-    return customerRepository.findAll(params);
+  async getAll(params: {
+    search?: string;
+    isActive?: boolean;
+    state?: string;
+    skip?: number;
+    take?: number;
+  }) {
+    const [{ data, total }, settings] = await Promise.all([
+      customerRepository.findAll(params),
+      settingsRepository.find(),
+    ]);
+    const companyState = settings?.companyState ?? null;
+    return {
+      data: data.map((c) => withDerivedFields(c, companyState)),
+      total,
+    };
   }
 
   async getById(id: string) {
-    const customer = await customerRepository.findById(id);
+    const [customer, settings] = await Promise.all([
+      customerRepository.findById(id),
+      settingsRepository.find(),
+    ]);
     if (!customer) {
       throw new NotFoundError(`Customer with id '${id}' not found`);
     }
-    return customer;
+    return withDerivedFields(customer, settings?.companyState ?? null);
   }
 
   async create(data: CreateCustomerInput) {

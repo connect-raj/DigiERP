@@ -1,15 +1,12 @@
 import { Prisma } from '@prisma/client';
+import { getFinancialYearCode } from './financial-year';
 
 export async function generateInvoiceNo(
   tx: Prisma.TransactionClient,
-  invoiceDate: Date
+  invoiceDate: Date,
+  financialYearStartMonth: number = 4
 ): Promise<string> {
-  const year = invoiceDate.getFullYear();
-  const month = invoiceDate.getMonth(); // 0-indexed; April = 3
-
-  const fyStart = month >= 3 ? year : year - 1;
-  const fyEnd = fyStart + 1;
-  const fyString = `${fyStart.toString().slice(-2)}${fyEnd.toString().slice(-2)}`;
+  const fyString = getFinancialYearCode(invoiceDate, financialYearStartMonth);
   const prefix = `INV-${fyString}-`;
 
   // Serialize concurrent invoice creation within the same financial year — without this,
@@ -18,18 +15,22 @@ export async function generateInvoiceNo(
   // Prisma cannot deserialize as a query result.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`;
 
-  const latestInvoice = await tx.invoice.findFirst({
+  const existingInvoices = await tx.invoice.findMany({
     where: { invoiceNo: { startsWith: prefix } },
-    orderBy: { invoiceNo: 'desc' },
+    select: { invoiceNo: true },
   });
 
-  let nextNumber = 1;
-  if (latestInvoice?.invoiceNo) {
-    const parts = latestInvoice.invoiceNo.split('-');
-    const lastNumberStr = parts[parts.length - 1];
-    nextNumber = parseInt(lastNumberStr, 10) + 1;
+  let maxNumber = 0;
+  for (const row of existingInvoices) {
+    if (!row.invoiceNo) continue;
+    const parts = row.invoiceNo.split('-');
+    const parsed = parseInt(parts[parts.length - 1], 10);
+    if (Number.isFinite(parsed) && parsed > maxNumber) {
+      maxNumber = parsed;
+    }
   }
 
+  const nextNumber = maxNumber + 1;
   const paddedNumber = nextNumber.toString().padStart(3, '0');
   return `${prefix}${paddedNumber}`;
 }

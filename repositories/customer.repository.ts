@@ -1,6 +1,6 @@
 import prisma from '@/lib/prisma';
 import { Prisma, RecordStatus } from '@prisma/client';
-import { getInvoiceBalance, getCustomerPendingTotal } from '@/lib/balance';
+import { getInvoiceBalance, getCustomerPendingTotal, round2, toNumber } from '@/lib/balance';
 import {
   CreateCustomerInput,
   UpdateCustomerInput,
@@ -13,10 +13,17 @@ const lineInvoiceNameInclude = {
 };
 
 export class CustomerRepository {
-  async findAll(params: { search?: string; isActive?: boolean; skip?: number; take?: number }) {
-    const { search, isActive, skip, take } = params;
+  async findAll(params: {
+    search?: string;
+    isActive?: boolean;
+    state?: string;
+    skip?: number;
+    take?: number;
+  }) {
+    const { search, isActive, state, skip, take } = params;
     const where: Prisma.CustomerWhereInput = {
       ...(isActive !== undefined && { isActive }),
+      ...(state && { state: { equals: state, mode: 'insensitive' } }),
       ...(search && {
         OR: [
           { firmName: { contains: search, mode: 'insensitive' } },
@@ -32,20 +39,57 @@ export class CustomerRepository {
         orderBy: { firmName: 'asc' },
         skip,
         take,
-        include: {
-          invoices: { select: { totalAmount: true, status: true } },
-          payments: { select: { amount: true, status: true } },
-        },
       }),
       prisma.customer.count({ where }),
     ]);
 
-    const data = rows.map(({ invoices, payments, ...rest }) => ({
-      ...rest,
-      pendingTotal: getCustomerPendingTotal({ invoices, payments }),
+    const pendingByCustomer = await this.getPendingTotalsByCustomerIds(rows.map((r) => r.id));
+
+    const data = rows.map((row) => ({
+      ...row,
+      pendingTotal: pendingByCustomer.get(row.id) ?? 0,
     }));
 
     return { data, total };
+  }
+
+  /**
+   * Batched pendingTotal for a list of customers using grouped SUM queries
+   * (no N+1 per-row queries and no full child-row transfer).
+   */
+  async getPendingTotalsByCustomerIds(customerIds: string[]): Promise<Map<string, number>> {
+    const map = new Map<string, number>();
+    if (customerIds.length === 0) return map;
+
+    const [invoiceSums, paymentSums] = await Promise.all([
+      prisma.invoice.groupBy({
+        by: ['customerId'],
+        where: { customerId: { in: customerIds }, status: RecordStatus.ACTIVE },
+        _sum: { totalAmount: true },
+      }),
+      prisma.payment.groupBy({
+        by: ['customerId'],
+        where: { customerId: { in: customerIds }, status: RecordStatus.ACTIVE },
+        _sum: { amount: true },
+      }),
+    ]);
+
+    for (const id of customerIds) {
+      map.set(id, 0);
+    }
+    for (const row of invoiceSums) {
+      map.set(
+        row.customerId,
+        round2((map.get(row.customerId) ?? 0) + toNumber(row._sum.totalAmount ?? 0))
+      );
+    }
+    for (const row of paymentSums) {
+      map.set(
+        row.customerId,
+        round2((map.get(row.customerId) ?? 0) - toNumber(row._sum.amount ?? 0))
+      );
+    }
+    return map;
   }
 
   async findById(id: string) {

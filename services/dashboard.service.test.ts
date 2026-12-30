@@ -217,6 +217,8 @@ describe('DashboardService', () => {
 
   describe('salesChart', () => {
     it('buckets an entry just after IST midnight into the correct IST day, not the earlier UTC day', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-07-15T12:00:00.000Z'));
       vi.spyOn(dashboardRepository, 'findSettings').mockResolvedValue(null);
       mockEmptyRepo();
       // 2026-07-09T19:00:00Z is 2026-07-10T00:30 IST -- one IST day later than its UTC date.
@@ -226,10 +228,41 @@ describe('DashboardService', () => {
 
       const result = await dashboardService.getDashboard('month');
 
-      expect(result.salesChart).toEqual([{ label: '2026-07-10', amount: 1000 }]);
+      expect(result.salesChart).toHaveLength(31);
+      expect(result.salesChart.find((p) => p.label === '2026-07-10')).toEqual({
+        label: '2026-07-10',
+        amount: 1000,
+      });
+      expect(result.salesChart.find((p) => p.label === '2026-07-09')).toEqual({
+        label: '2026-07-09',
+        amount: 0,
+      });
     });
 
-    it('buckets by IST month for period=fy and sums same-month invoices', async () => {
+    it('zero-fills every IST day in the month when invoices exist only on days 1 and 5', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-07-15T12:00:00.000Z'));
+      vi.spyOn(dashboardRepository, 'findSettings').mockResolvedValue(null);
+      mockEmptyRepo();
+      vi.spyOn(dashboardRepository, 'findInvoicesInRange').mockResolvedValue([
+        { date: new Date('2026-07-01T10:00:00.000Z'), totalAmount: 400 },
+        { date: new Date('2026-07-05T10:00:00.000Z'), totalAmount: 600 },
+      ] as never);
+
+      const result = await dashboardService.getDashboard('month');
+
+      expect(result.salesChart).toHaveLength(31);
+      expect(result.salesChart[0]).toEqual({ label: '2026-07-01', amount: 400 });
+      expect(result.salesChart[1]).toEqual({ label: '2026-07-02', amount: 0 });
+      expect(result.salesChart[2]).toEqual({ label: '2026-07-03', amount: 0 });
+      expect(result.salesChart[3]).toEqual({ label: '2026-07-04', amount: 0 });
+      expect(result.salesChart[4]).toEqual({ label: '2026-07-05', amount: 600 });
+      expect(result.salesChart[30]).toEqual({ label: '2026-07-31', amount: 0 });
+    });
+
+    it('buckets by IST month for period=fy, zero-fills all 12 months, and sums same-month invoices', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-07-15T12:00:00.000Z'));
       vi.spyOn(dashboardRepository, 'findSettings').mockResolvedValue(null);
       mockEmptyRepo();
       vi.spyOn(dashboardRepository, 'findInvoicesInRange').mockResolvedValue([
@@ -240,10 +273,11 @@ describe('DashboardService', () => {
 
       const result = await dashboardService.getDashboard('fy');
 
-      expect(result.salesChart).toEqual([
-        { label: '2026-07', amount: 1500 },
-        { label: '2026-08', amount: 300 },
-      ]);
+      expect(result.salesChart).toHaveLength(12);
+      expect(result.salesChart[0]).toEqual({ label: '2026-04', amount: 0 });
+      expect(result.salesChart[3]).toEqual({ label: '2026-07', amount: 1500 });
+      expect(result.salesChart[4]).toEqual({ label: '2026-08', amount: 300 });
+      expect(result.salesChart[11]).toEqual({ label: '2027-03', amount: 0 });
     });
   });
 
@@ -383,14 +417,17 @@ describe('DashboardService', () => {
   });
 
   describe('empty data', () => {
-    it('returns empty arrays, never null, for every list field', async () => {
+    it('returns empty arrays, never null, for list fields and zero-filled salesChart', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-07-15T12:00:00.000Z'));
       vi.spyOn(dashboardRepository, 'findSettings').mockResolvedValue(null);
       mockEmptyRepo();
 
       const result = await dashboardService.getDashboard('month');
 
       expect(result.vendorPayables.topPendingVendors).toEqual([]);
-      expect(result.salesChart).toEqual([]);
+      expect(result.salesChart).toHaveLength(31);
+      expect(result.salesChart.every((p) => p.amount === 0)).toBe(true);
       expect(result.topLineChart).toEqual([]);
       expect(result.lowStock).toEqual([]);
       expect(result.creditHealth.breachedCustomers).toEqual([]);

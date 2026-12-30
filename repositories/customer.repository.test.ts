@@ -17,9 +17,11 @@ vi.mock('@/lib/prisma', () => ({
     invoice: {
       count: vi.fn(),
       findMany: vi.fn(),
+      groupBy: vi.fn(),
     },
     payment: {
       findMany: vi.fn(),
+      groupBy: vi.fn(),
     },
     dispatchEntry: {
       count: vi.fn(),
@@ -73,6 +75,41 @@ describe('CustomerRepository', () => {
         expect.objectContaining({ skip: 10, take: 10 })
       );
       expect(result).toEqual({ data: [], total: 5 });
+    });
+
+    it('filters by state case-insensitively with pagination count and computes pendingTotal via grouped queries', async () => {
+      vi.mocked(prisma.customer.findMany).mockResolvedValue([
+        { id: 'c1', firmName: 'Alpha', state: 'Gujarat', creditLimit: 10000 },
+        { id: 'c2', firmName: 'Beta', state: 'gujarat', creditLimit: 0 },
+      ] as never);
+      vi.mocked(prisma.customer.count).mockResolvedValue(2);
+      vi.mocked(prisma.invoice.groupBy).mockResolvedValue([
+        { customerId: 'c1', _sum: { totalAmount: 15000 } },
+        { customerId: 'c2', _sum: { totalAmount: 3000 } },
+      ] as never);
+      vi.mocked(prisma.payment.groupBy).mockResolvedValue([
+        { customerId: 'c1', _sum: { amount: 2000 } },
+      ] as never);
+
+      const result = await customerRepository.findAll({ state: 'Gujarat', skip: 0, take: 20 });
+
+      expect(prisma.customer.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { state: { equals: 'Gujarat', mode: 'insensitive' } },
+          skip: 0,
+          take: 20,
+        })
+      );
+      expect(prisma.customer.count).toHaveBeenCalledWith({
+        where: { state: { equals: 'Gujarat', mode: 'insensitive' } },
+      });
+      expect(prisma.invoice.groupBy).toHaveBeenCalledTimes(1);
+      expect(prisma.payment.groupBy).toHaveBeenCalledTimes(1);
+      expect(result.total).toBe(2);
+      expect(result.data).toEqual([
+        { id: 'c1', firmName: 'Alpha', state: 'Gujarat', creditLimit: 10000, pendingTotal: 13000 },
+        { id: 'c2', firmName: 'Beta', state: 'gujarat', creditLimit: 0, pendingTotal: 3000 },
+      ]);
     });
   });
 

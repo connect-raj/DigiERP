@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { customerService } from '@/services/customer.service';
 import {
+  customerListQuerySchema,
   createCustomerSchema,
   updateCustomerSchema,
   setCustomerPriceSchema,
@@ -13,12 +14,21 @@ import { parsePagination } from '@/lib/pagination';
 export class CustomerController {
   async getAll(req: NextRequest) {
     const { searchParams } = new URL(req.url);
-    const search = searchParams.get('search') ?? undefined;
-    const isActiveParam = searchParams.get('isActive');
-    const isActive = isActiveParam === null ? undefined : isActiveParam === 'true';
+    const validated = customerListQuerySchema.safeParse({
+      search: searchParams.get('search') || undefined,
+      isActive: searchParams.get('isActive') || undefined,
+      state: searchParams.get('state') || undefined,
+    });
+    if (!validated.success) {
+      throw new BadRequestError(validated.error.issues[0]?.message ?? 'Invalid query parameters');
+    }
     const { page, limit, skip, take } = parsePagination(searchParams);
 
-    const { data, total } = await customerService.getAll({ search, isActive, skip, take });
+    const { data, total } = await customerService.getAll({
+      ...validated.data,
+      skip,
+      take,
+    });
     return paginatedResponse(data, { page, limit, total });
   }
 

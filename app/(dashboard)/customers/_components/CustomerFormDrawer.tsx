@@ -18,6 +18,8 @@ export type Customer = {
   // derived: positive = owed by customer, negative = on-account credit
   pendingTotal?: string | number;
   creditLimit: string | number;
+  gstType?: 'CGST_SGST' | 'IGST' | null;
+  isCreditBreached?: boolean;
 };
 
 type FormState = {

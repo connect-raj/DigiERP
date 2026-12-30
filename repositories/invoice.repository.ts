@@ -65,6 +65,7 @@ export interface CreateInvoiceData {
   dispatchEntryId: string;
   customerId: string;
   date: Date;
+  financialYearStartMonth: number;
   place: string;
   transport?: string | null;
   totalAmount: number;
@@ -209,7 +210,7 @@ export class InvoiceRepository {
   async createInvoiceTx(data: CreateInvoiceData) {
     return prisma.$transaction(
       async (tx: Prisma.TransactionClient) => {
-        const invoiceNo = await generateInvoiceNo(tx, data.date);
+        const invoiceNo = await generateInvoiceNo(tx, data.date, data.financialYearStartMonth);
 
         const snapshot: InvoiceSnapshot = {
           company: data.company,

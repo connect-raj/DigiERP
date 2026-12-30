@@ -30,6 +30,16 @@ export const updateCustomerLineInvoiceNameSchema = z.object({
   name: z.string().min(1, 'Name is required'),
 });
 
+export const customerListQuerySchema = z.object({
+  search: z.string().trim().min(1).optional(),
+  isActive: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  state: z.string().trim().min(1).optional(),
+});
+
+export type CustomerListQuery = z.infer<typeof customerListQuerySchema>;
 export type CreateCustomerInput = z.infer<typeof createCustomerSchema>;
 export type UpdateCustomerInput = z.infer<typeof updateCustomerSchema>;
 export type SetCustomerPriceInput = z.infer<typeof setCustomerPriceSchema>;

@@ -90,7 +90,7 @@ export class DispatchEntryService {
     const outstandingAfter = currentPending + totalAmount;
     const creditLimit = Number(customer.creditLimit);
     const warning: CreditLimitWarning | undefined =
-      outstandingAfter > creditLimit
+      creditLimit > 0 && outstandingAfter > creditLimit
         ? {
             code: 'CREDIT_LIMIT_EXCEEDED',
             message: 'This dispatch pushes the customer beyond their credit limit.',
