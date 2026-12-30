@@ -8,6 +8,7 @@ vi.mock('@/lib/prisma', () => ({
     product: { findMany: vi.fn(), update: vi.fn() },
     purchase: { findFirst: vi.fn(), create: vi.fn() },
     stockTransaction: { createMany: vi.fn() },
+    $executeRaw: vi.fn().mockResolvedValue(0),
     $transaction: vi.fn(),
   },
 }));
@@ -27,6 +28,7 @@ const vendor = {
 const settings = {
   id: 1,
   companyState: 'Gujarat',
+  financialYearStart: 4,
 };
 
 function buildRequest(body: unknown) {
@@ -94,5 +96,13 @@ describe('POST /api/purchases — null-HSN block', () => {
 
     expect(response.status).toBe(201);
     expect(prisma.$transaction).toHaveBeenCalled();
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.purchase.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          purchaseNo: 'PUR-2627-001',
+        }),
+      })
+    );
   });
 });

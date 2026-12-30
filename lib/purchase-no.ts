@@ -1,19 +1,21 @@
-import prisma from './prisma';
+import { Prisma } from '@prisma/client';
+import { getFinancialYearCode } from './financial-year';
 
-export async function generatePurchaseNo(): Promise<string> {
-  const now = new Date();
-  let financialYearStart = now.getFullYear();
-  let financialYearEnd = financialYearStart + 1;
-
-  if (now.getMonth() < 3) {
-    financialYearStart -= 1;
-    financialYearEnd -= 1;
-  }
-
-  const fyString = `${financialYearStart.toString().slice(-2)}${financialYearEnd.toString().slice(-2)}`;
+export async function generatePurchaseNo(
+  tx: Prisma.TransactionClient,
+  purchaseDate: Date,
+  financialYearStartMonth: number = 4
+): Promise<string> {
+  const fyString = getFinancialYearCode(purchaseDate, financialYearStartMonth);
   const prefix = `PUR-${fyString}-`;
 
-  const latestPurchase = await prisma.purchase.findFirst({
+  // Serialize concurrent purchase creation within the same financial year — without this,
+  // two transactions could both read the same latest purchase and generate duplicates.
+  // $executeRaw (not $queryRaw) because pg_advisory_xact_lock returns void, which
+  // Prisma cannot deserialize as a query result.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`;
+
+  const latestPurchase = await tx.purchase.findFirst({
     where: {
       purchaseNo: {
         startsWith: prefix,

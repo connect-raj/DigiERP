@@ -181,15 +181,17 @@ export const POST = asyncHandler(async (request: NextRequest) => {
     };
   });
 
-  const purchaseNo = await generatePurchaseNo();
+  const purchaseDate = new Date(data.date);
 
   const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const purchaseNo = await generatePurchaseNo(tx, purchaseDate, settings.financialYearStart);
+
     const purchase = await tx.purchase.create({
       data: {
         purchaseNo,
         vendorId: data.vendorId,
         vendorInvoiceNo: data.vendorInvoiceNo,
-        date: new Date(data.date),
+        date: purchaseDate,
         expectedDeliveryDate: data.expectedDeliveryDate
           ? new Date(data.expectedDeliveryDate)
           : undefined,

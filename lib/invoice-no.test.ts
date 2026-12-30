@@ -36,6 +36,24 @@ describe('generateInvoiceNo', () => {
     expect(no).toBe('INV-2627-001');
   });
 
+  it('rolls over at IST midnight on April 1 rather than UTC midnight', async () => {
+    expect(await generateInvoiceNo(mockTx(null), new Date('2026-03-31T18:29:00Z'))).toBe(
+      'INV-2526-001'
+    );
+    expect(await generateInvoiceNo(mockTx(null), new Date('2026-03-31T18:30:00Z'))).toBe(
+      'INV-2627-001'
+    );
+  });
+
+  it('respects a custom financialYearStartMonth', async () => {
+    expect(await generateInvoiceNo(mockTx(null), new Date('2026-06-15T10:00:00+05:30'), 7)).toBe(
+      'INV-2526-001'
+    );
+    expect(await generateInvoiceNo(mockTx(null), new Date('2026-07-01T00:00:00+05:30'), 7)).toBe(
+      'INV-2627-001'
+    );
+  });
+
   it('acquires an advisory lock scoped to the FY prefix before reading', async () => {
     const tx = mockTx(null);
     await generateInvoiceNo(tx, new Date('2026-07-07'));

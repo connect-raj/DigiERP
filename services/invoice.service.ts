@@ -209,6 +209,7 @@ export class InvoiceService {
       dispatchEntryId: dispatchEntry.id,
       customerId: dispatchEntry.customerId,
       date: invoiceDate,
+      financialYearStartMonth: settings.financialYearStart,
       place: dispatchEntry.place,
       transport: dispatchEntry.transport,
       totalAmount,

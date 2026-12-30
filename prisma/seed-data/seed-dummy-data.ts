@@ -260,9 +260,9 @@ async function createPurchase(params: {
     };
   });
 
-  const purchaseNo = await generatePurchaseNo();
-
   return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    const purchaseNo = await generatePurchaseNo(tx, params.date, settings.financialYearStart);
+
     const purchase = await tx.purchase.create({
       data: {
         purchaseNo,

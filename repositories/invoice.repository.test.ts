@@ -43,6 +43,7 @@ const baseCreateData: CreateInvoiceData = {
   dispatchEntryId: 'de-1',
   customerId: 'cust-1',
   date: new Date('2026-07-07'),
+  financialYearStartMonth: 4,
   place: 'Ahmedabad',
   transport: 'ABC Transport',
   totalAmount: 1180,

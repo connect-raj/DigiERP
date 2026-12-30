@@ -24,6 +24,7 @@ const gujaratSettings = {
   companyState: 'Gujarat',
   companyGstin: '24AAAAA0000A1Z5',
   companyPan: 'AAAAA0000A',
+  financialYearStart: 4,
 };
 
 const baseDispatchEntry = {
@@ -138,6 +139,7 @@ describe('InvoiceService', () => {
       expect(callArg.items[0].sgst).toBeCloseTo(90);
       expect(callArg.items[0].igst).toBe(0);
       expect(callArg.totalAmount).toBeCloseTo(1180);
+      expect(callArg.financialYearStartMonth).toBe(4);
     });
 
     it('computes IGST when customer state differs from company state', async () => {

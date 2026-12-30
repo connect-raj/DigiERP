@@ -1,15 +1,12 @@
 import { Prisma } from '@prisma/client';
+import { getFinancialYearCode } from './financial-year';
 
 export async function generateInvoiceNo(
   tx: Prisma.TransactionClient,
-  invoiceDate: Date
+  invoiceDate: Date,
+  financialYearStartMonth: number = 4
 ): Promise<string> {
-  const year = invoiceDate.getFullYear();
-  const month = invoiceDate.getMonth(); // 0-indexed; April = 3
-
-  const fyStart = month >= 3 ? year : year - 1;
-  const fyEnd = fyStart + 1;
-  const fyString = `${fyStart.toString().slice(-2)}${fyEnd.toString().slice(-2)}`;
+  const fyString = getFinancialYearCode(invoiceDate, financialYearStartMonth);
   const prefix = `INV-${fyString}-`;
 
   // Serialize concurrent invoice creation within the same financial year — without this,
