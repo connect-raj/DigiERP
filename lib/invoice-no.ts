@@ -15,18 +15,22 @@ export async function generateInvoiceNo(
   // Prisma cannot deserialize as a query result.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`;
 
-  const latestInvoice = await tx.invoice.findFirst({
+  const existingInvoices = await tx.invoice.findMany({
     where: { invoiceNo: { startsWith: prefix } },
-    orderBy: { invoiceNo: 'desc' },
+    select: { invoiceNo: true },
   });
 
-  let nextNumber = 1;
-  if (latestInvoice?.invoiceNo) {
-    const parts = latestInvoice.invoiceNo.split('-');
-    const lastNumberStr = parts[parts.length - 1];
-    nextNumber = parseInt(lastNumberStr, 10) + 1;
+  let maxNumber = 0;
+  for (const row of existingInvoices) {
+    if (!row.invoiceNo) continue;
+    const parts = row.invoiceNo.split('-');
+    const parsed = parseInt(parts[parts.length - 1], 10);
+    if (Number.isFinite(parsed) && parsed > maxNumber) {
+      maxNumber = parsed;
+    }
   }
 
+  const nextNumber = maxNumber + 1;
   const paddedNumber = nextNumber.toString().padStart(3, '0');
   return `${prefix}${paddedNumber}`;
 }

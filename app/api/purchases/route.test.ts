@@ -6,7 +6,7 @@ vi.mock('@/lib/prisma', () => ({
     vendor: { findUnique: vi.fn() },
     settings: { findFirst: vi.fn() },
     product: { findMany: vi.fn(), update: vi.fn() },
-    purchase: { findMany: vi.fn(), count: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
+    purchase: { findMany: vi.fn(), count: vi.fn(), create: vi.fn() },
     stockTransaction: { createMany: vi.fn() },
     $executeRaw: vi.fn().mockResolvedValue(0),
     $transaction: vi.fn(),
@@ -86,7 +86,7 @@ describe('POST /api/purchases — null-HSN block', () => {
         line: { taxClass: { name: 'Spares', hsnCode: '8443', gstRate: 18 } },
       },
     ] as never);
-    vi.mocked(prisma.purchase.findFirst).mockResolvedValue(null);
+    vi.mocked(prisma.purchase.findMany).mockResolvedValue([]);
     vi.mocked(prisma.$transaction).mockImplementation((async (fn: (tx: typeof prisma) => unknown) =>
       fn(prisma)) as unknown as typeof prisma.$transaction);
     vi.mocked(prisma.purchase.create).mockResolvedValue({ id: 'purchase-1' } as never);
@@ -166,7 +166,7 @@ describe('/api/purchases — Decimal serialization', () => {
         line: { taxClass: { name: 'Spares', hsnCode: '8443', gstRate: new Prisma.Decimal('18') } },
       },
     ] as never);
-    vi.mocked(prisma.purchase.findFirst).mockResolvedValue(null);
+    vi.mocked(prisma.purchase.findMany).mockResolvedValue([]);
     vi.mocked(prisma.$transaction).mockImplementation((async (fn: (tx: typeof prisma) => unknown) =>
       fn(prisma)) as unknown as typeof prisma.$transaction);
     vi.mocked(prisma.purchase.create).mockResolvedValue({
@@ -231,7 +231,7 @@ describe('POST /api/purchases — atomic stock increment', () => {
         line: { taxClass: { name: 'Spares', hsnCode: '8443', gstRate: new Prisma.Decimal('18') } },
       },
     ] as never);
-    vi.mocked(prisma.purchase.findFirst).mockResolvedValue(null);
+    vi.mocked(prisma.purchase.findMany).mockResolvedValue([]);
     vi.mocked(prisma.$transaction).mockImplementation((async (fn: (tx: typeof prisma) => unknown) =>
       fn(prisma)) as unknown as typeof prisma.$transaction);
     vi.mocked(prisma.purchase.create).mockResolvedValue({

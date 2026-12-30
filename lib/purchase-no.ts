@@ -15,24 +15,27 @@ export async function generatePurchaseNo(
   // Prisma cannot deserialize as a query result.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix}))`;
 
-  const latestPurchase = await tx.purchase.findFirst({
+  const existingPurchases = await tx.purchase.findMany({
     where: {
       purchaseNo: {
         startsWith: prefix,
       },
     },
-    orderBy: {
-      purchaseNo: 'desc',
+    select: {
+      purchaseNo: true,
     },
   });
 
-  let nextNumber = 1;
-  if (latestPurchase) {
-    const parts = latestPurchase.purchaseNo.split('-');
-    const lastNumberStr = parts[parts.length - 1];
-    nextNumber = parseInt(lastNumberStr, 10) + 1;
+  let maxNumber = 0;
+  for (const row of existingPurchases) {
+    const parts = row.purchaseNo.split('-');
+    const parsed = parseInt(parts[parts.length - 1], 10);
+    if (Number.isFinite(parsed) && parsed > maxNumber) {
+      maxNumber = parsed;
+    }
   }
 
+  const nextNumber = maxNumber + 1;
   const paddedNumber = nextNumber.toString().padStart(3, '0');
   return `${prefix}${paddedNumber}`;
 }
