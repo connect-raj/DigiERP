@@ -1,5 +1,5 @@
 import { dashboardRepository } from '@/repositories/dashboard.repository';
-import { getPeriodRange, getIstDateParts, Period } from '@/lib/period';
+import { getPeriodRange, getIstDateParts, Period, PeriodRange } from '@/lib/period';
 import { getInvoiceBalance, round2 } from '@/lib/balance';
 
 const TOP_PENDING_VENDORS_LIMIT = 5;
@@ -77,7 +77,7 @@ export class DashboardService {
       vendorPayables: this.buildVendorPayables(vendorPayables),
       onAccountCredit,
       receivablesAging: this.buildAging(openInvoices, now),
-      salesChart: this.buildSalesChart(period, invoices),
+      salesChart: this.buildSalesChart(period, invoices, range),
       topLineChart: topLineSales.slice(0, TOP_LINE_LIMIT),
       lowStock: this.buildLowStock(products),
       creditHealth: this.buildCreditHealth(customers),
@@ -165,8 +165,28 @@ export class DashboardService {
     return { total, topPendingVendors };
   }
 
-  private buildSalesChart(period: Period, invoices: InvoiceRow[]) {
+  private buildSalesChart(period: Period, invoices: InvoiceRow[], range: PeriodRange) {
     const buckets = new Map<string, number>();
+
+    if (period === 'month') {
+      const startParts = getIstDateParts(range.start);
+      const endParts = getIstDateParts(range.end);
+      let cursor = new Date(Date.UTC(startParts.year, startParts.month, startParts.day));
+      const endCursor = new Date(Date.UTC(endParts.year, endParts.month, endParts.day));
+      while (cursor < endCursor) {
+        const y = cursor.getUTCFullYear();
+        const m = cursor.getUTCMonth();
+        const d = cursor.getUTCDate();
+        buckets.set(`${y}-${pad(m + 1)}-${pad(d)}`, 0);
+        cursor = new Date(Date.UTC(y, m, d + 1));
+      }
+    } else {
+      const startParts = getIstDateParts(range.start);
+      for (let i = 0; i < 12; i += 1) {
+        const cursor = new Date(Date.UTC(startParts.year, startParts.month + i, 1));
+        buckets.set(`${cursor.getUTCFullYear()}-${pad(cursor.getUTCMonth() + 1)}`, 0);
+      }
+    }
 
     for (const invoice of invoices) {
       const { year, month, day } = getIstDateParts(invoice.date);
