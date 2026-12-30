@@ -43,13 +43,12 @@ function getEffectiveGstRate(product: Product): number {
   return Number(product.taxClass?.gstRate ?? product.line.taxClass.gstRate);
 }
 
-const COMPANY_STATE = 'Gujarat';
-
 export default function NewPurchasePage() {
   const router = useRouter();
 
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [companyState, setCompanyState] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const {
@@ -120,6 +119,11 @@ export default function NewPurchasePage() {
       .then((res) => res.json())
       .then((data) => {
         if (data.data) setProducts(data.data.filter((p: { isActive: boolean }) => p.isActive));
+      });
+    fetch('/api/settings')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.data?.companyState) setCompanyState(data.data.companyState);
       });
   }, []);
 
@@ -482,7 +486,7 @@ export default function NewPurchasePage() {
                   Tax (GST)
                   <span
                     className="material-symbols-outlined cursor-help text-[14px]"
-                    title={`Tax type determined by vendor state (${selectedVendor?.state || '-'}) vs Company state (${COMPANY_STATE})`}
+                    title={`Tax type determined by vendor state (${selectedVendor?.state || '-'}) vs Company state (${companyState || '-'})`}
                   >
                     info
                   </span>
