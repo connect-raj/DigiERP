@@ -115,15 +115,34 @@ describe('InquiryRepository', () => {
     });
   });
 
-  describe('convertToCustomer', () => {
+  describe('convertToCustomer (I1)', () => {
     function mockTx(inquiry: typeof mockInquiry) {
+      const defaultProfile = {
+        id: 'bp-1',
+        customerId: 'cust-1',
+        firmName: inquiry.company,
+        firmNameKey: 'acme prints',
+        state: 'Maharashtra',
+        isDefault: true,
+        isActive: true,
+      };
       const tx = {
         inquiry: {
           findUnique: vi.fn().mockResolvedValue(inquiry),
           update: vi.fn().mockResolvedValue({ ...inquiry, status: 'CONVERTED' }),
         },
         customer: {
-          create: vi.fn().mockResolvedValue({ id: 'cust-1', firmName: inquiry.company }),
+          create: vi.fn().mockResolvedValue({
+            id: 'cust-1',
+            firmName: inquiry.company,
+            state: 'Maharashtra',
+            address: null,
+            city: null,
+            gstin: null,
+          }),
+        },
+        billingProfile: {
+          create: vi.fn().mockResolvedValue(defaultProfile),
         },
       };
       vi.mocked(prisma.$transaction).mockImplementation(((cb: (tx: unknown) => unknown) =>
@@ -131,37 +150,58 @@ describe('InquiryRepository', () => {
       return tx;
     }
 
-    it('creates a new Customer and marks the inquiry CONVERTED', async () => {
+    it('creates a new Customer with exactly one default BillingProfile and marks the inquiry CONVERTED', async () => {
       const tx = mockTx(mockInquiry);
 
       const result = await inquiryRepository.convertToCustomer('inq-1', 'Maharashtra');
 
       expect(tx.customer.create).toHaveBeenCalledWith({
-        data: { firmName: 'Acme Prints', phone: '9999999999', state: 'Maharashtra' },
+        data: expect.objectContaining({
+          firmName: 'Acme Prints',
+          phone: '9999999999',
+          state: 'Maharashtra',
+          creditLimit: 0,
+        }),
+      });
+      expect(tx.billingProfile.create).toHaveBeenCalledWith({
+        data: {
+          customerId: 'cust-1',
+          firmName: 'Acme Prints',
+          firmNameKey: 'acme prints',
+          address: null,
+          city: null,
+          state: 'Maharashtra',
+          gstin: null,
+          isDefault: true,
+          isActive: true,
+        },
       });
       expect(tx.inquiry.update).toHaveBeenCalledWith({
         where: { id: 'inq-1' },
         data: { status: 'CONVERTED', convertedCustomerId: 'cust-1' },
       });
-      expect(result.customer).toEqual({ id: 'cust-1', firmName: 'Acme Prints' });
+      expect(result.customer.id).toBe('cust-1');
+      expect(result.customer.billingProfiles).toHaveLength(1);
     });
 
-    it('throws ConflictError if the inquiry is already CONVERTED, without creating a Customer', async () => {
+    it('throws ConflictError if the inquiry is already CONVERTED, without creating a Customer or profile', async () => {
       const tx = mockTx({ ...mockInquiry, status: 'CONVERTED' });
 
       await expect(inquiryRepository.convertToCustomer('inq-1', 'Maharashtra')).rejects.toThrow(
         ConflictError
       );
       expect(tx.customer.create).not.toHaveBeenCalled();
+      expect(tx.billingProfile.create).not.toHaveBeenCalled();
     });
 
-    it('throws ConflictError if the inquiry is already CLOSED, without creating a Customer', async () => {
+    it('throws ConflictError if the inquiry is already CLOSED, without creating a Customer or profile', async () => {
       const tx = mockTx({ ...mockInquiry, status: 'CLOSED' });
 
       await expect(inquiryRepository.convertToCustomer('inq-1', 'Maharashtra')).rejects.toThrow(
         ConflictError
       );
       expect(tx.customer.create).not.toHaveBeenCalled();
+      expect(tx.billingProfile.create).not.toHaveBeenCalled();
     });
   });
 });

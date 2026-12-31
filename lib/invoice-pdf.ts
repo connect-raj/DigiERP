@@ -52,6 +52,11 @@ export interface InvoiceSnapshotTotals {
   totalIgst: number;
 }
 
+export interface InvoiceSnapshotAccount {
+  customerId: string;
+  firmName: string;
+}
+
 export interface InvoiceSnapshot {
   company: InvoiceSnapshotCompany;
   customer: InvoiceSnapshotCustomer;
@@ -59,6 +64,9 @@ export interface InvoiceSnapshot {
   dispatchReference: InvoiceSnapshotDispatchReference;
   items: InvoiceSnapshotItem[];
   totals: InvoiceSnapshotTotals;
+  /** Optional metadata added when billing profiles were introduced; older snapshots omit these. */
+  billingProfileId?: string;
+  account?: InvoiceSnapshotAccount;
 }
 
 const styles = StyleSheet.create({

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DocStatus } from '@prisma/client';
 import { invoiceService } from './invoice.service';
 import { invoiceRepository } from '@/repositories/invoice.repository';
+import { customerRepository } from '@/repositories/customer.repository';
 import { NotFoundError, BadRequestError, AppError } from '@/lib/errors';
 import { CreateInvoiceInput } from '@/validations/invoice';
 
@@ -14,6 +15,14 @@ vi.mock('@/repositories/invoice.repository', () => ({
     findDispatchEntryForInvoicing: vi.fn(),
     findSettings: vi.fn(),
     createInvoiceTx: vi.fn(),
+  },
+}));
+
+vi.mock('@/repositories/customer.repository', () => ({
+  customerRepository: {
+    findById: vi.fn(),
+    findDefaultBillingProfile: vi.fn(),
+    findBillingProfileById: vi.fn(),
   },
 }));
 
@@ -72,9 +81,25 @@ const baseDispatchEntry = {
 
 const input: CreateInvoiceInput = { dispatchEntryId: 'de-1' };
 
+const defaultGujaratProfile = {
+  id: 'bp-default',
+  customerId: 'cust-1',
+  firmName: 'Test Firm',
+  firmNameKey: 'test firm',
+  address: 'Some Street',
+  city: 'Ahmedabad',
+  state: 'Gujarat',
+  gstin: null,
+  isDefault: true,
+  isActive: true,
+};
+
 describe('InvoiceService', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.spyOn(customerRepository, 'findDefaultBillingProfile').mockResolvedValue(
+      defaultGujaratProfile as never
+    );
   });
 
   describe('create', () => {
@@ -142,10 +167,14 @@ describe('InvoiceService', () => {
       expect(callArg.financialYearStartMonth).toBe(4);
     });
 
-    it('computes IGST when customer state differs from company state', async () => {
+    it('computes IGST when default billing profile state differs from company state', async () => {
       vi.spyOn(invoiceRepository, 'findDispatchEntryForInvoicing').mockResolvedValue({
         ...baseDispatchEntry,
         customer: { ...baseDispatchEntry.customer, state: 'Maharashtra' },
+      } as never);
+      vi.spyOn(customerRepository, 'findDefaultBillingProfile').mockResolvedValue({
+        ...defaultGujaratProfile,
+        state: 'Maharashtra',
       } as never);
       vi.spyOn(invoiceRepository, 'findSettings').mockResolvedValue(gujaratSettings as never);
       const createSpy = vi
@@ -158,6 +187,166 @@ describe('InvoiceService', () => {
       expect(callArg.items[0].igst).toBeCloseTo(180);
       expect(callArg.items[0].cgst).toBe(0);
       expect(callArg.items[0].sgst).toBe(0);
+    });
+
+    it('GST matrix: account Gujarat + profile Gujarat -> CGST_SGST', async () => {
+      vi.spyOn(invoiceRepository, 'findDispatchEntryForInvoicing').mockResolvedValue(
+        baseDispatchEntry as never
+      );
+      vi.spyOn(invoiceRepository, 'findSettings').mockResolvedValue(gujaratSettings as never);
+      vi.spyOn(customerRepository, 'findBillingProfileById').mockResolvedValue({
+        ...defaultGujaratProfile,
+        id: 'bp-gj',
+        isDefault: false,
+        firmName: 'GJ Sister Entity',
+        state: 'Gujarat',
+      } as never);
+      const createSpy = vi
+        .spyOn(invoiceRepository, 'createInvoiceTx')
+        .mockResolvedValue({ id: 'inv-1' } as never);
+
+      await invoiceService.create({ dispatchEntryId: 'de-1', billingProfileId: 'bp-gj' });
+
+      const callArg = createSpy.mock.calls[0][0];
+      expect(callArg.items[0].cgst).toBeCloseTo(90);
+      expect(callArg.items[0].sgst).toBeCloseTo(90);
+      expect(callArg.items[0].igst).toBe(0);
+      expect(callArg.billingProfileId).toBe('bp-gj');
+      expect(callArg.billedToName).toBe('GJ Sister Entity');
+      expect(callArg.customerSnapshot.firmName).toBe('GJ Sister Entity');
+      expect(callArg.accountSnapshot).toEqual({ customerId: 'cust-1', firmName: 'Test Firm' });
+    });
+
+    it('GST matrix: account Gujarat + profile out-of-state -> IGST', async () => {
+      vi.spyOn(invoiceRepository, 'findDispatchEntryForInvoicing').mockResolvedValue(
+        baseDispatchEntry as never
+      );
+      vi.spyOn(invoiceRepository, 'findSettings').mockResolvedValue(gujaratSettings as never);
+      vi.spyOn(customerRepository, 'findBillingProfileById').mockResolvedValue({
+        ...defaultGujaratProfile,
+        id: 'bp-mh',
+        isDefault: false,
+        firmName: 'MH Sister Entity',
+        state: 'Maharashtra',
+        gstin: '27CCCCC0000C1Z5',
+      } as never);
+      const createSpy = vi
+        .spyOn(invoiceRepository, 'createInvoiceTx')
+        .mockResolvedValue({ id: 'inv-1' } as never);
+
+      await invoiceService.create({ dispatchEntryId: 'de-1', billingProfileId: 'bp-mh' });
+
+      const callArg = createSpy.mock.calls[0][0];
+      expect(callArg.items[0].igst).toBeCloseTo(180);
+      expect(callArg.items[0].cgst).toBe(0);
+      expect(callArg.items[0].sgst).toBe(0);
+      expect(callArg.customerSnapshot).toMatchObject({
+        firmName: 'MH Sister Entity',
+        state: 'Maharashtra',
+        gstin: '27CCCCC0000C1Z5',
+      });
+    });
+
+    it('GST matrix: account out-of-state + profile Gujarat -> CGST_SGST', async () => {
+      vi.spyOn(invoiceRepository, 'findDispatchEntryForInvoicing').mockResolvedValue({
+        ...baseDispatchEntry,
+        customer: { ...baseDispatchEntry.customer, state: 'Maharashtra' },
+      } as never);
+      vi.spyOn(invoiceRepository, 'findSettings').mockResolvedValue(gujaratSettings as never);
+      vi.spyOn(customerRepository, 'findBillingProfileById').mockResolvedValue({
+        ...defaultGujaratProfile,
+        id: 'bp-gj-branch',
+        isDefault: false,
+        firmName: 'GJ Branch LLP',
+        state: 'Gujarat',
+      } as never);
+      const createSpy = vi
+        .spyOn(invoiceRepository, 'createInvoiceTx')
+        .mockResolvedValue({ id: 'inv-1' } as never);
+
+      await invoiceService.create({ dispatchEntryId: 'de-1', billingProfileId: 'bp-gj-branch' });
+
+      const callArg = createSpy.mock.calls[0][0];
+      expect(callArg.items[0].cgst).toBeCloseTo(90);
+      expect(callArg.items[0].sgst).toBeCloseTo(90);
+      expect(callArg.items[0].igst).toBe(0);
+      expect(callArg.customerId).toBe('cust-1');
+    });
+
+    it('I3: rejects a billing profile belonging to another customer', async () => {
+      vi.spyOn(invoiceRepository, 'findDispatchEntryForInvoicing').mockResolvedValue(
+        baseDispatchEntry as never
+      );
+      vi.spyOn(invoiceRepository, 'findSettings').mockResolvedValue(gujaratSettings as never);
+      vi.spyOn(customerRepository, 'findBillingProfileById').mockResolvedValue({
+        ...defaultGujaratProfile,
+        id: 'bp-other',
+        customerId: 'cust-999',
+      } as never);
+
+      await expect(
+        invoiceService.create({ dispatchEntryId: 'de-1', billingProfileId: 'bp-other' })
+      ).rejects.toMatchObject({ code: 'INVALID_BILLING_PROFILE' });
+    });
+
+    it('I3: rejects an inactive billing profile', async () => {
+      vi.spyOn(invoiceRepository, 'findDispatchEntryForInvoicing').mockResolvedValue(
+        baseDispatchEntry as never
+      );
+      vi.spyOn(invoiceRepository, 'findSettings').mockResolvedValue(gujaratSettings as never);
+      vi.spyOn(customerRepository, 'findBillingProfileById').mockResolvedValue({
+        ...defaultGujaratProfile,
+        id: 'bp-inactive',
+        isDefault: false,
+        isActive: false,
+      } as never);
+
+      await expect(
+        invoiceService.create({ dispatchEntryId: 'de-1', billingProfileId: 'bp-inactive' })
+      ).rejects.toMatchObject({ code: 'BILLING_PROFILE_INACTIVE' });
+    });
+
+    it('throws DEFAULT_BILLING_PROFILE_MISSING when no default profile exists (never silently self-heals)', async () => {
+      vi.spyOn(invoiceRepository, 'findDispatchEntryForInvoicing').mockResolvedValue(
+        baseDispatchEntry as never
+      );
+      vi.spyOn(invoiceRepository, 'findSettings').mockResolvedValue(gujaratSettings as never);
+      vi.spyOn(customerRepository, 'findDefaultBillingProfile').mockResolvedValue(null);
+
+      await expect(invoiceService.create(input)).rejects.toMatchObject({
+        code: 'DEFAULT_BILLING_PROFILE_MISSING',
+      });
+    });
+
+    it('I6: renaming/updating the profile after invoicing does not alter captured billedToName or snapshot', async () => {
+      const mutableProfile = {
+        ...defaultGujaratProfile,
+        id: 'bp-2',
+        isDefault: false,
+        firmName: 'Original Entity',
+        state: 'Gujarat',
+      };
+      vi.spyOn(invoiceRepository, 'findDispatchEntryForInvoicing').mockResolvedValue(
+        baseDispatchEntry as never
+      );
+      vi.spyOn(invoiceRepository, 'findSettings').mockResolvedValue(gujaratSettings as never);
+      vi.spyOn(customerRepository, 'findBillingProfileById').mockResolvedValue(
+        mutableProfile as never
+      );
+      const createSpy = vi
+        .spyOn(invoiceRepository, 'createInvoiceTx')
+        .mockResolvedValue({ id: 'inv-1' } as never);
+
+      await invoiceService.create({ dispatchEntryId: 'de-1', billingProfileId: 'bp-2' });
+
+      // Simulate a subsequent profile rename & state change
+      mutableProfile.firmName = 'Renamed Entity';
+      mutableProfile.state = 'Delhi';
+
+      const callArg = createSpy.mock.calls[0][0];
+      expect(callArg.billedToName).toBe('Original Entity');
+      expect(callArg.customerSnapshot.firmName).toBe('Original Entity');
+      expect(callArg.customerSnapshot.state).toBe('Gujarat');
     });
   });
 

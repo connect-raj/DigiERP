@@ -8,9 +8,11 @@ vi.mock('@/lib/prisma', () => ({
   default: {
     invoice: {
       findMany: vi.fn(),
+      findFirst: vi.fn(),
       count: vi.fn(),
       findUnique: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
     },
     dispatchEntry: {
       findUnique: vi.fn(),
@@ -42,6 +44,8 @@ vi.mock('@/lib/invoice-no', () => ({
 const baseCreateData: CreateInvoiceData = {
   dispatchEntryId: 'de-1',
   customerId: 'cust-1',
+  billingProfileId: 'bp-2',
+  billedToName: 'Sister Entity LLP',
   date: new Date('2026-07-07'),
   financialYearStartMonth: 4,
   place: 'Ahmedabad',
@@ -75,11 +79,15 @@ const baseCreateData: CreateInvoiceData = {
     pan: 'AAAAA0000A',
   },
   customerSnapshot: {
-    firmName: 'Test Firm',
+    firmName: 'Sister Entity LLP',
     address: 'Some Street',
     city: 'Ahmedabad',
     state: 'Gujarat',
-    gstin: null,
+    gstin: '24CCCCC0000C1Z5',
+  },
+  accountSnapshot: {
+    customerId: 'cust-1',
+    firmName: 'Account Firm',
   },
   dispatchReference: {
     challanNo: 'CH-001',
@@ -116,11 +124,13 @@ describe('InvoiceRepository', () => {
       );
     });
 
-    it('derives balances then paginates in code (total is the full matched set)', async () => {
+    it('derives balances, exposes billedToGstin from snapshot without leaking snapshot, and paginates in code', async () => {
       const rows = Array.from({ length: 7 }, (_, i) => ({
         id: `inv-${i}`,
         totalAmount: 100,
         paymentAllocations: [],
+        billedToName: 'Sister Entity LLP',
+        snapshot: { customer: { gstin: '24CCCCC0000C1Z5', state: 'Gujarat' } },
       }));
       vi.mocked(prisma.invoice.findMany).mockResolvedValue(rows as never);
 
@@ -128,7 +138,12 @@ describe('InvoiceRepository', () => {
 
       expect(result.total).toBe(7);
       expect(result.data).toHaveLength(2); // slice(5, 15)
-      expect(result.data[0]).toMatchObject({ balanceDue: 100, paymentStatus: 'UNPAID' });
+      expect(result.data[0]).toMatchObject({
+        balanceDue: 100,
+        paymentStatus: 'UNPAID',
+        billedToGstin: '24CCCCC0000C1Z5',
+      });
+      expect('snapshot' in result.data[0]).toBe(false);
     });
 
     it('filters by derived paymentStatus in code', async () => {
@@ -140,6 +155,23 @@ describe('InvoiceRepository', () => {
       const result = await invoiceRepository.findAll({ paymentStatus: 'PAID' });
       expect(result.total).toBe(1);
       expect(result.data[0]).toMatchObject({ id: 'b', paymentStatus: 'PAID' });
+    });
+  });
+
+  describe('findById', () => {
+    it('returns billedToGstin and billedToState extracted from snapshot, tolerating missing metadata', async () => {
+      vi.mocked(prisma.invoice.findUnique).mockResolvedValue({
+        id: 'inv-1',
+        totalAmount: 100,
+        paymentAllocations: [],
+        snapshot: { customer: { gstin: '27CCCCC0000C1Z5', state: 'Maharashtra' } },
+      } as never);
+
+      const result = await invoiceRepository.findById('inv-1');
+      expect(result).toMatchObject({
+        billedToGstin: '27CCCCC0000C1Z5',
+        billedToState: 'Maharashtra',
+      });
     });
   });
 
@@ -166,12 +198,26 @@ describe('InvoiceRepository', () => {
   });
 
   describe('createInvoiceTx', () => {
-    it('uses a transaction with 15s timeout', async () => {
+    it('uses a transaction with 15s timeout and persists billingProfileId, billedToName, and optional snapshot metadata (I4/I6)', async () => {
       await invoiceRepository.createInvoiceTx(baseCreateData);
       expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
         maxWait: 10000,
         timeout: 15000,
       });
+      expect(prisma.invoice.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            billingProfileId: 'bp-2',
+            billedToName: 'Sister Entity LLP',
+            customerId: 'cust-1',
+            snapshot: expect.objectContaining({
+              billingProfileId: 'bp-2',
+              account: { customerId: 'cust-1', firmName: 'Account Firm' },
+              customer: baseCreateData.customerSnapshot,
+            }),
+          }),
+        })
+      );
     });
 
     it('auto-upserts CustomerPrice and logs PriceHistory when no manual price exists', async () => {
@@ -250,6 +296,20 @@ describe('InvoiceRepository', () => {
       await expect(invoiceRepository.createInvoiceTx(baseCreateData)).rejects.toBeInstanceOf(
         BadRequestError
       );
+    });
+  });
+
+  describe('upsertOpeningBalance (I4)', () => {
+    it('does not set billingProfileId or billedToName on OPENING_BALANCE invoices', async () => {
+      vi.mocked(prisma.invoice.findFirst).mockResolvedValue(null);
+      vi.mocked(prisma.invoice.create).mockResolvedValue({ id: 'ob-1' } as never);
+
+      await invoiceRepository.upsertOpeningBalance('cust-1', 5000, new Date('2026-04-01'));
+
+      const callArg = vi.mocked(prisma.invoice.create).mock.calls[0][0];
+      expect(callArg.data.type).toBe('OPENING_BALANCE');
+      expect(callArg.data.billingProfileId).toBeUndefined();
+      expect(callArg.data.billedToName).toBeUndefined();
     });
   });
 });

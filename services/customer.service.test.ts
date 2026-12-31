@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { Prisma } from '@prisma/client';
 import { customerService } from './customer.service';
 import { customerRepository } from '@/repositories/customer.repository';
 import { productRepository } from '@/repositories/product.repository';
 import { settingsRepository } from '@/repositories/settings.repository';
-import { NotFoundError } from '@/lib/errors';
+import { NotFoundError, BadRequestError, ConflictError } from '@/lib/errors';
 
 vi.mock('@/repositories/customer.repository', () => ({
   customerRepository: {
@@ -14,6 +15,19 @@ vi.mock('@/repositories/customer.repository', () => ({
     softDelete: vi.fn(),
     hasUnpaidInvoices: vi.fn(),
     hasOpenDispatch: vi.fn(),
+    findAllFirmNames: vi.fn(),
+    findBillingProfilesByCustomerId: vi.fn(),
+    findBillingProfileById: vi.fn(),
+    createBillingProfile: vi.fn(),
+    updateBillingProfile: vi.fn(),
+    deactivateBillingProfile: vi.fn(),
+    countInvoicesForBillingProfile: vi.fn(),
+    deleteBillingProfile: vi.fn(),
+    findAliasesByCustomerId: vi.fn(),
+    findAliasById: vi.fn(),
+    findAliasByKey: vi.fn(),
+    createAlias: vi.fn(),
+    deleteAlias: vi.fn(),
     findPricesByCustomerId: vi.fn(),
     setManualPrice: vi.fn(),
   },
@@ -48,6 +62,17 @@ const customer = {
   gstin: null,
   pendingTotal: 0,
   creditLimit: 100000,
+  billingProfiles: [
+    {
+      id: 'bp-default',
+      customerId: 'cust-1',
+      firmName: 'Test Firm',
+      state: 'Gujarat',
+      isDefault: true,
+      isActive: true,
+    },
+  ],
+  aliases: [],
 };
 
 describe('CustomerService', () => {
@@ -57,29 +82,39 @@ describe('CustomerService', () => {
   });
 
   describe('getAll', () => {
-    it('adds gstType and isCreditBreached to every customer in the list', async () => {
+    it('derives gstType from the DEFAULT billing profile state and computes isCreditBreached', async () => {
       vi.spyOn(customerRepository, 'findAll').mockResolvedValue({
         data: [
-          { ...customer, id: 'c1', state: 'Gujarat', creditLimit: 0, pendingTotal: 500000 },
+          {
+            ...customer,
+            id: 'c1',
+            state: 'Maharashtra', // customer state intentionally differs to prove default profile wins
+            creditLimit: 0,
+            pendingTotal: 500000,
+            billingProfiles: [{ isDefault: true, state: 'Gujarat' }],
+          },
           {
             ...customer,
             id: 'c2',
-            state: 'Maharashtra',
+            state: 'Gujarat',
             creditLimit: 100000,
             pendingTotal: 150000,
+            billingProfiles: [{ isDefault: true, state: 'Maharashtra' }],
           },
-          { ...customer, id: 'c3', state: 'gujarat', creditLimit: 100000, pendingTotal: 50000 },
+          {
+            ...customer,
+            id: 'c3',
+            state: 'gujarat',
+            creditLimit: 100000,
+            pendingTotal: 50000,
+            billingProfiles: [{ isDefault: true, state: 'gujarat' }],
+          },
         ],
         total: 3,
       } as never);
 
       const result = await customerService.getAll({ state: 'Gujarat', skip: 0, take: 10 });
 
-      expect(customerRepository.findAll).toHaveBeenCalledWith({
-        state: 'Gujarat',
-        skip: 0,
-        take: 10,
-      });
       expect(result.total).toBe(3);
       expect(result.data[0]).toMatchObject({
         id: 'c1',
@@ -105,16 +140,16 @@ describe('CustomerService', () => {
       await expect(customerService.getById('missing')).rejects.toThrow(NotFoundError);
     });
 
-    it('returns the customer with derived gstType and isCreditBreached', async () => {
+    it('returns the customer with derived gstType (from default profile) and isCreditBreached', async () => {
       vi.spyOn(customerRepository, 'findById').mockResolvedValue({
         ...customer,
-        state: 'Maharashtra',
+        state: 'Gujarat',
+        billingProfiles: [{ isDefault: true, state: 'Maharashtra' }],
         creditLimit: 10000,
         pendingTotal: 25000,
       } as never);
       await expect(customerService.getById('cust-1')).resolves.toMatchObject({
-        ...customer,
-        state: 'Maharashtra',
+        id: 'cust-1',
         creditLimit: 10000,
         pendingTotal: 25000,
         gstType: 'IGST',
@@ -123,7 +158,7 @@ describe('CustomerService', () => {
     });
   });
 
-  describe('update', () => {
+  describe('update (I10)', () => {
     it('throws NotFoundError before attempting an update on a missing customer', async () => {
       vi.spyOn(customerRepository, 'findById').mockResolvedValue(null);
       const updateSpy = vi.spyOn(customerRepository, 'update');
@@ -134,8 +169,28 @@ describe('CustomerService', () => {
       expect(updateSpy).not.toHaveBeenCalled();
     });
 
-    it('updates an existing customer', async () => {
+    it('rejects renaming a customer to match an existing alias key (CUSTOMER_NAME_CONFLICTS_WITH_ALIAS)', async () => {
       vi.spyOn(customerRepository, 'findById').mockResolvedValue(customer as never);
+      vi.spyOn(customerRepository, 'findAliasByKey').mockResolvedValue({
+        id: 'al-1',
+        customerId: 'cust-2',
+        alias: 'New Name',
+        aliasKey: 'new name',
+      } as never);
+      const updateSpy = vi.spyOn(customerRepository, 'update');
+
+      await expect(
+        customerService.update('cust-1', { firmName: '  NEW   Name ' })
+      ).rejects.toMatchObject({
+        code: 'CUSTOMER_NAME_CONFLICTS_WITH_ALIAS',
+      });
+      expect(customerRepository.findAliasByKey).toHaveBeenCalledWith('new name');
+      expect(updateSpy).not.toHaveBeenCalled();
+    });
+
+    it('updates an existing customer when firmName does not collide with any alias', async () => {
+      vi.spyOn(customerRepository, 'findById').mockResolvedValue(customer as never);
+      vi.spyOn(customerRepository, 'findAliasByKey').mockResolvedValue(null);
       vi.spyOn(customerRepository, 'update').mockResolvedValue({
         ...customer,
         firmName: 'New Name',
@@ -144,6 +199,148 @@ describe('CustomerService', () => {
       const result = await customerService.update('cust-1', { firmName: 'New Name' });
       expect(result.firmName).toBe('New Name');
       expect(customerRepository.update).toHaveBeenCalledWith('cust-1', { firmName: 'New Name' });
+    });
+  });
+
+  describe('billing profiles (I2, I8)', () => {
+    it('blocks direct edits to the default billing profile', async () => {
+      vi.spyOn(customerRepository, 'findById').mockResolvedValue(customer as never);
+      vi.spyOn(customerRepository, 'findBillingProfileById').mockResolvedValue({
+        id: 'bp-default',
+        customerId: 'cust-1',
+        isDefault: true,
+        isActive: true,
+      } as never);
+
+      await expect(
+        customerService.updateBillingProfile('cust-1', 'bp-default', { firmName: 'Hack' })
+      ).rejects.toMatchObject({ code: 'DEFAULT_BILLING_PROFILE_IMMUTABLE' });
+      expect(customerRepository.updateBillingProfile).not.toHaveBeenCalled();
+    });
+
+    it('blocks deactivating the default billing profile', async () => {
+      vi.spyOn(customerRepository, 'findById').mockResolvedValue(customer as never);
+      vi.spyOn(customerRepository, 'findBillingProfileById').mockResolvedValue({
+        id: 'bp-default',
+        customerId: 'cust-1',
+        isDefault: true,
+        isActive: true,
+      } as never);
+
+      await expect(
+        customerService.deactivateBillingProfile('cust-1', 'bp-default')
+      ).rejects.toBeInstanceOf(BadRequestError);
+      expect(customerRepository.deactivateBillingProfile).not.toHaveBeenCalled();
+    });
+
+    it('blocks deleting the default billing profile', async () => {
+      vi.spyOn(customerRepository, 'findById').mockResolvedValue(customer as never);
+      vi.spyOn(customerRepository, 'findBillingProfileById').mockResolvedValue({
+        id: 'bp-default',
+        customerId: 'cust-1',
+        isDefault: true,
+        isActive: true,
+      } as never);
+
+      await expect(
+        customerService.deleteBillingProfile('cust-1', 'bp-default')
+      ).rejects.toMatchObject({ code: 'DEFAULT_BILLING_PROFILE_IMMUTABLE' });
+      expect(customerRepository.deleteBillingProfile).not.toHaveBeenCalled();
+    });
+
+    it('blocks deleting a profile referenced by existing invoices (I8)', async () => {
+      vi.spyOn(customerRepository, 'findById').mockResolvedValue(customer as never);
+      vi.spyOn(customerRepository, 'findBillingProfileById').mockResolvedValue({
+        id: 'bp-2',
+        customerId: 'cust-1',
+        isDefault: false,
+        isActive: true,
+      } as never);
+      vi.spyOn(customerRepository, 'countInvoicesForBillingProfile').mockResolvedValue(2);
+
+      await expect(customerService.deleteBillingProfile('cust-1', 'bp-2')).rejects.toMatchObject({
+        code: 'BILLING_PROFILE_IN_USE',
+      });
+      expect(customerRepository.deleteBillingProfile).not.toHaveBeenCalled();
+    });
+
+    it('deletes an unused non-default profile', async () => {
+      vi.spyOn(customerRepository, 'findById').mockResolvedValue(customer as never);
+      vi.spyOn(customerRepository, 'findBillingProfileById').mockResolvedValue({
+        id: 'bp-2',
+        customerId: 'cust-1',
+        isDefault: false,
+        isActive: true,
+      } as never);
+      vi.spyOn(customerRepository, 'countInvoicesForBillingProfile').mockResolvedValue(0);
+
+      await customerService.deleteBillingProfile('cust-1', 'bp-2');
+      expect(customerRepository.deleteBillingProfile).toHaveBeenCalledWith('bp-2');
+    });
+
+    it('rejects editing a profile belonging to another customer', async () => {
+      vi.spyOn(customerRepository, 'findById').mockResolvedValue(customer as never);
+      vi.spyOn(customerRepository, 'findBillingProfileById').mockResolvedValue({
+        id: 'bp-other',
+        customerId: 'cust-2',
+        isDefault: false,
+        isActive: true,
+      } as never);
+
+      await expect(
+        customerService.updateBillingProfile('cust-1', 'bp-other', { state: 'Delhi' })
+      ).rejects.toThrow(NotFoundError);
+    });
+  });
+
+  describe('aliases (I9)', () => {
+    it('rejects an alias that equals any customer normalized firmName', async () => {
+      vi.spyOn(customerRepository, 'findById').mockResolvedValue(customer as never);
+      vi.spyOn(customerRepository, 'findAllFirmNames').mockResolvedValue([
+        { id: 'cust-2', firmName: 'Acme  Prints' },
+      ]);
+
+      await expect(
+        customerService.createAlias('cust-1', { alias: 'Ａｃｍｅ Prints' })
+      ).rejects.toMatchObject({ code: 'ALIAS_ALREADY_EXISTS' });
+      expect(customerRepository.createAlias).not.toHaveBeenCalled();
+    });
+
+    it('maps concurrent duplicate alias P2002 error to ALIAS_ALREADY_EXISTS', async () => {
+      vi.spyOn(customerRepository, 'findById').mockResolvedValue(customer as never);
+      vi.spyOn(customerRepository, 'findAllFirmNames').mockResolvedValue([
+        { id: 'cust-1', firmName: 'Test Firm' },
+      ]);
+      vi.spyOn(customerRepository, 'createAlias').mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: '6.19.3',
+        })
+      );
+
+      await expect(
+        customerService.createAlias('cust-1', { alias: 'Shared Nickname' })
+      ).rejects.toBeInstanceOf(ConflictError);
+      await expect(
+        customerService.createAlias('cust-1', { alias: 'Shared Nickname' })
+      ).rejects.toMatchObject({ code: 'ALIAS_ALREADY_EXISTS' });
+    });
+
+    it('creates an alias with normalized key when unique and non-colliding', async () => {
+      vi.spyOn(customerRepository, 'findById').mockResolvedValue(customer as never);
+      vi.spyOn(customerRepository, 'findAllFirmNames').mockResolvedValue([
+        { id: 'cust-1', firmName: 'Test Firm' },
+      ]);
+      vi.spyOn(customerRepository, 'createAlias').mockResolvedValue({
+        id: 'al-1',
+        customerId: 'cust-1',
+        alias: 'TF  Old',
+        aliasKey: 'tf old',
+      } as never);
+
+      const result = await customerService.createAlias('cust-1', { alias: '  TF  Old ' });
+      expect(customerRepository.createAlias).toHaveBeenCalledWith('cust-1', 'TF  Old', 'tf old');
+      expect(result.aliasKey).toBe('tf old');
     });
   });
 

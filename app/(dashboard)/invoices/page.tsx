@@ -18,6 +18,8 @@ type InvoiceCustomer = { id: string; firmName: string };
 type Invoice = {
   id: string;
   invoiceNo: string;
+  billedToName?: string | null;
+  billedToGstin?: string | null;
   date: string;
   customerId: string;
   customer: InvoiceCustomer;
@@ -163,9 +165,21 @@ function InvoicesContent() {
       },
       {
         id: 'customer',
-        accessorFn: (inv) => inv.customer.firmName,
+        accessorFn: (inv) => inv.billedToName || inv.customer.firmName,
         header: 'Customer',
-        cell: ({ row }) => <span className="font-medium">{row.original.customer.firmName}</span>,
+        cell: ({ row }) => {
+          const accountName = row.original.customer.firmName;
+          const billedTo = row.original.billedToName || accountName;
+          const differs = billedTo !== accountName;
+          return (
+            <div className="flex flex-col">
+              <span className="font-medium">{billedTo}</span>
+              {differs && (
+                <span className="text-on-surface-variant text-xs">Account: {accountName}</span>
+              )}
+            </div>
+          );
+        },
       },
       {
         id: 'balanceDue',
@@ -327,7 +341,9 @@ function InvoicesContent() {
           columns: [
             { header: 'Invoice No', accessor: (i) => i.invoiceNo },
             { header: 'Date', accessor: (i) => formatDate(i.date) },
-            { header: 'Customer', accessor: (i) => i.customer?.firmName ?? '' },
+            { header: 'Billed To', accessor: (i) => i.billedToName || i.customer?.firmName || '' },
+            { header: 'Account Customer', accessor: (i) => i.customer?.firmName ?? '' },
+            { header: 'Billed GSTIN', accessor: (i) => i.billedToGstin ?? '' },
             { header: 'Total Amount', accessor: (i) => Number(i.totalAmount) },
             { header: 'Balance Due', accessor: (i) => Number(i.balanceDue) },
             { header: 'Payment Status', accessor: (i) => i.paymentStatus },

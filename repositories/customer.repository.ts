@@ -1,16 +1,79 @@
 import prisma from '@/lib/prisma';
-import { Prisma, RecordStatus } from '@prisma/client';
+import { BillingMode, Prisma, RecordStatus } from '@prisma/client';
 import { getInvoiceBalance, getCustomerPendingTotal, round2, toNumber } from '@/lib/balance';
+import { AppError } from '@/lib/errors';
+import { normalizeName } from '@/lib/normalize';
 import {
   CreateCustomerInput,
   UpdateCustomerInput,
   CreateCustomerLineInvoiceNameInput,
   UpdateCustomerLineInvoiceNameInput,
+  CreateBillingProfileInput,
+  UpdateBillingProfileInput,
 } from '@/validations/customer';
 
 const lineInvoiceNameInclude = {
   line: { select: { name: true, kind: true } },
 };
+
+const billingProfileOrderBy: Prisma.BillingProfileOrderByWithRelationInput[] = [
+  { isDefault: 'desc' },
+  { firmName: 'asc' },
+];
+
+export interface CreateCustomerWithDefaultProfileData {
+  firmName: string;
+  state: string;
+  contactPerson?: string | null;
+  address?: string | null;
+  city?: string | null;
+  gstin?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  creditLimit?: number;
+  billingMode?: BillingMode;
+}
+
+/**
+ * Shared transactional helper used by every customer creation path
+ * (customers API and inquiry conversion) so every customer is atomically
+ * created with exactly one default BillingProfile (I1).
+ */
+export async function createCustomerWithDefaultProfile(
+  tx: Prisma.TransactionClient,
+  data: CreateCustomerWithDefaultProfileData
+) {
+  const customer = await tx.customer.create({
+    data: {
+      firmName: data.firmName,
+      state: data.state,
+      contactPerson: data.contactPerson,
+      address: data.address,
+      city: data.city,
+      gstin: data.gstin,
+      phone: data.phone,
+      email: data.email,
+      creditLimit: data.creditLimit ?? 0,
+      ...(data.billingMode !== undefined && { billingMode: data.billingMode }),
+    },
+  });
+
+  const defaultProfile = await tx.billingProfile.create({
+    data: {
+      customerId: customer.id,
+      firmName: customer.firmName,
+      firmNameKey: normalizeName(customer.firmName),
+      address: customer.address ?? null,
+      city: customer.city ?? null,
+      state: customer.state,
+      gstin: customer.gstin ?? null,
+      isDefault: true,
+      isActive: true,
+    },
+  });
+
+  return { ...customer, billingProfiles: [defaultProfile] };
+}
 
 export class CustomerRepository {
   async findAll(params: {
@@ -21,6 +84,7 @@ export class CustomerRepository {
     take?: number;
   }) {
     const { search, isActive, state, skip, take } = params;
+    const normalizedSearch = search ? normalizeName(search) : undefined;
     const where: Prisma.CustomerWhereInput = {
       ...(isActive !== undefined && { isActive }),
       ...(state && { state: { equals: state, mode: 'insensitive' } }),
@@ -29,6 +93,9 @@ export class CustomerRepository {
           { firmName: { contains: search, mode: 'insensitive' } },
           { gstin: { contains: search, mode: 'insensitive' } },
           { city: { contains: search, mode: 'insensitive' } },
+          ...(normalizedSearch
+            ? [{ aliases: { some: { aliasKey: { contains: normalizedSearch } } } }]
+            : []),
         ],
       }),
     };
@@ -36,6 +103,9 @@ export class CustomerRepository {
     const [rows, total] = await Promise.all([
       prisma.customer.findMany({
         where,
+        include: {
+          billingProfiles: { orderBy: billingProfileOrderBy },
+        },
         orderBy: { firmName: 'asc' },
         skip,
         take,
@@ -98,6 +168,11 @@ export class CustomerRepository {
       include: {
         invoices: { select: { totalAmount: true, status: true } },
         payments: { select: { amount: true, status: true } },
+        billingProfiles: {
+          orderBy: billingProfileOrderBy,
+          include: { _count: { select: { invoices: true } } },
+        },
+        aliases: { orderBy: { createdAt: 'asc' } },
       },
     });
     if (!customer) return null;
@@ -106,23 +181,52 @@ export class CustomerRepository {
   }
 
   async create(data: CreateCustomerInput) {
-    return prisma.customer.create({
-      data: {
-        firmName: data.firmName,
-        state: data.state,
-        contactPerson: data.contactPerson,
-        address: data.address,
-        city: data.city,
-        gstin: data.gstin,
-        phone: data.phone,
-        email: data.email,
-        creditLimit: data.creditLimit ?? 0,
-      },
-    });
+    return prisma.$transaction((tx: Prisma.TransactionClient) =>
+      createCustomerWithDefaultProfile(tx, data)
+    );
   }
 
   async update(id: string, data: UpdateCustomerInput) {
-    return prisma.customer.update({ where: { id }, data });
+    const mirrorsProfile =
+      data.firmName !== undefined ||
+      data.address !== undefined ||
+      data.city !== undefined ||
+      data.state !== undefined ||
+      data.gstin !== undefined;
+
+    if (!mirrorsProfile) {
+      return prisma.customer.update({ where: { id }, data });
+    }
+
+    return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const updated = await tx.customer.update({ where: { id }, data });
+
+      const defaultProfile = await tx.billingProfile.findFirst({
+        where: { customerId: id, isDefault: true },
+        select: { id: true },
+      });
+      if (!defaultProfile) {
+        throw new AppError(
+          500,
+          'Default billing profile is missing for this customer',
+          'DEFAULT_BILLING_PROFILE_MISSING'
+        );
+      }
+
+      await tx.billingProfile.update({
+        where: { id: defaultProfile.id },
+        data: {
+          firmName: updated.firmName,
+          firmNameKey: normalizeName(updated.firmName),
+          address: updated.address ?? null,
+          city: updated.city ?? null,
+          state: updated.state,
+          gstin: updated.gstin ?? null,
+        },
+      });
+
+      return updated;
+    });
   }
 
   async softDelete(id: string) {
@@ -175,6 +279,115 @@ export class CustomerRepository {
     });
     return count > 0;
   }
+
+  async findAllFirmNames(): Promise<{ id: string; firmName: string }[]> {
+    return prisma.customer.findMany({ select: { id: true, firmName: true } });
+  }
+
+  // ---- Billing Profiles ----
+
+  async findBillingProfilesByCustomerId(customerId: string) {
+    return prisma.billingProfile.findMany({
+      where: { customerId },
+      orderBy: billingProfileOrderBy,
+      include: { _count: { select: { invoices: true } } },
+    });
+  }
+
+  async findBillingProfileById(id: string) {
+    return prisma.billingProfile.findUnique({
+      where: { id },
+      include: { _count: { select: { invoices: true } } },
+    });
+  }
+
+  async findDefaultBillingProfile(customerId: string) {
+    return prisma.billingProfile.findFirst({
+      where: { customerId, isDefault: true },
+    });
+  }
+
+  async createBillingProfile(customerId: string, data: CreateBillingProfileInput) {
+    return prisma.billingProfile.create({
+      data: {
+        customerId,
+        firmName: data.firmName,
+        firmNameKey: normalizeName(data.firmName),
+        address: data.address ?? null,
+        city: data.city ?? null,
+        state: data.state,
+        gstin: data.gstin ?? null,
+        isDefault: false,
+        isActive: true,
+      },
+      include: { _count: { select: { invoices: true } } },
+    });
+  }
+
+  async updateBillingProfile(id: string, data: UpdateBillingProfileInput) {
+    const updateData: Prisma.BillingProfileUpdateInput = {
+      ...(data.firmName !== undefined && {
+        firmName: data.firmName,
+        firmNameKey: normalizeName(data.firmName),
+      }),
+      ...(data.address !== undefined && { address: data.address }),
+      ...(data.city !== undefined && { city: data.city }),
+      ...(data.state !== undefined && { state: data.state }),
+      ...(data.gstin !== undefined && { gstin: data.gstin }),
+      ...(data.isActive !== undefined && { isActive: data.isActive }),
+    };
+
+    return prisma.billingProfile.update({
+      where: { id },
+      data: updateData,
+      include: { _count: { select: { invoices: true } } },
+    });
+  }
+
+  async deactivateBillingProfile(id: string) {
+    return prisma.billingProfile.update({
+      where: { id },
+      data: { isActive: false },
+      include: { _count: { select: { invoices: true } } },
+    });
+  }
+
+  async countInvoicesForBillingProfile(id: string): Promise<number> {
+    return prisma.invoice.count({ where: { billingProfileId: id } });
+  }
+
+  async deleteBillingProfile(id: string) {
+    await prisma.billingProfile.delete({ where: { id } });
+  }
+
+  // ---- Customer Aliases ----
+
+  async findAliasesByCustomerId(customerId: string) {
+    return prisma.customerAlias.findMany({
+      where: { customerId },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async findAliasById(id: string) {
+    return prisma.customerAlias.findUnique({ where: { id } });
+  }
+
+  async findAliasByKey(aliasKey: string) {
+    return prisma.customerAlias.findUnique({ where: { aliasKey } });
+  }
+
+  async createAlias(customerId: string, alias: string, aliasKey: string) {
+    return prisma.customerAlias.create({
+      data: { customerId, alias, aliasKey },
+    });
+  }
+
+  async deleteAlias(id: string) {
+    await prisma.customerAlias.delete({ where: { id } });
+  }
+
+  // ---- Customer Prices ----
 
   async findPricesByCustomerId(customerId: string) {
     return prisma.customerPrice.findMany({

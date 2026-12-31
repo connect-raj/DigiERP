@@ -27,6 +27,9 @@ type InvoiceItem = {
 type Invoice = {
   id: string;
   invoiceNo: string;
+  billedToName?: string | null;
+  billedToGstin?: string | null;
+  billedToState?: string | null;
   date: string;
   place: string;
   transport?: string | null;
@@ -317,26 +320,35 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
           </DetailCard>
 
           <DetailCard
-            title="Customer"
+            title="Billed To"
             headerAside={
               <Link
                 href={`/customers/${invoice.customer.id}`}
                 className="text-accent-cyan hover:text-on-surface text-[13px] font-medium transition-colors"
               >
-                View Profile
+                View Account
               </Link>
             }
           >
-            <h3 className="text-on-surface mb-3 font-semibold">{invoice.customer.firmName}</h3>
-            <div className="space-y-3 text-[13px]">
+            <h3 className="text-on-surface mb-1 font-semibold">
+              {invoice.billedToName || invoice.customer.firmName}
+            </h3>
+            {invoice.billedToName && invoice.billedToName !== invoice.customer.firmName && (
+              <p className="text-on-surface-variant mb-3 text-[12px]">
+                Account: <span className="text-on-surface font-medium">{invoice.customer.firmName}</span>
+              </p>
+            )}
+            <div className="mt-2 space-y-3 text-[13px]">
               <div className="text-on-surface-variant flex items-center gap-3">
                 <span className="material-symbols-outlined text-[18px]">location_on</span>
-                <span className="text-on-surface">{invoice.customer.state}</span>
+                <span className="text-on-surface">
+                  {invoice.billedToState || invoice.customer.state}
+                </span>
               </div>
               <div className="text-on-surface-variant flex items-center gap-3">
                 <span className="material-symbols-outlined text-[18px]">receipt_long</span>
                 <span className="text-on-surface font-mono">
-                  {invoice.customer.gstin || 'Unregistered'}
+                  {invoice.billedToGstin ?? invoice.customer.gstin ?? 'Unregistered'}
                 </span>
               </div>
             </div>

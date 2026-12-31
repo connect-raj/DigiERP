@@ -21,6 +21,7 @@ type LedgerEntry = {
   running: number;
   invoice?: {
     invoiceNo: string | null;
+    billedToName?: string | null;
     type: 'STANDARD' | 'OPENING_BALANCE';
     totalAmount: number;
     balanceDue: number;
@@ -98,7 +99,7 @@ export function LedgerView({ customerId }: { customerId: string }) {
         e.kind === 'INVOICE'
           ? e.invoice?.type === 'OPENING_BALANCE'
             ? 'Opening Balance'
-            : `Invoice ${e.invoice?.invoiceNo ?? ''}`
+            : `Invoice ${e.invoice?.invoiceNo ?? ''}${e.invoice?.billedToName ? ` (${e.invoice.billedToName})` : ''}`
           : `Payment (${e.payment?.mode ?? ''})`,
     },
     { header: 'Status', accessor: (e) => e.status },
@@ -191,6 +192,11 @@ export function LedgerView({ customerId }: { customerId: string }) {
                               ? 'Opening Balance'
                               : `Invoice ${entry.invoice?.invoiceNo ?? ''}`}
                           </span>
+                          {entry.invoice?.type === 'STANDARD' && entry.invoice?.billedToName && (
+                            <span className="text-on-surface-variant text-xs">
+                              Billed to: {entry.invoice.billedToName}
+                            </span>
+                          )}
                           {!voided && entry.invoice && (
                             <StatusPill status={entry.invoice.displayStatus as Status} />
                           )}

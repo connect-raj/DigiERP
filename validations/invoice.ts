@@ -8,6 +8,7 @@ const invoiceItemOverrideSchema = z.object({
 
 export const createInvoiceSchema = z.object({
   dispatchEntryId: z.string().uuid('Invalid dispatch entry ID'),
+  billingProfileId: z.string().uuid('Invalid billing profile ID').optional(),
   date: z.string().datetime('Invalid date').optional(),
   items: z.array(invoiceItemOverrideSchema).optional(),
 });

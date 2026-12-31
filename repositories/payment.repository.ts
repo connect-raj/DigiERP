@@ -357,6 +357,7 @@ export class PaymentRepository {
         select: {
           id: true,
           invoiceNo: true,
+          billedToName: true,
           type: true,
           status: true,
           date: true,
@@ -400,6 +401,7 @@ export class PaymentRepository {
       running: number;
       invoice?: {
         invoiceNo: string | null;
+        billedToName: string | null;
         type: InvoiceType;
         totalAmount: number;
         balanceDue: number;
@@ -434,6 +436,7 @@ export class PaymentRepository {
         running: 0,
         invoice: {
           invoiceNo: inv.invoiceNo,
+          billedToName: inv.billedToName ?? null,
           type: inv.type,
           totalAmount: toNumber(inv.totalAmount),
           balanceDue,

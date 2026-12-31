@@ -103,13 +103,20 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         for (const inv of (invJson.data ?? []) as Array<{
           id: string;
           invoiceNo: string;
+          billedToName?: string | null;
           customer?: { firmName?: string };
         }>) {
+          const accountName = inv.customer?.firmName;
+          const billedTo = inv.billedToName;
+          const subtitle =
+            billedTo && accountName && billedTo !== accountName
+              ? `${billedTo} (Account: ${accountName})`
+              : billedTo || accountName || 'Invoice';
           next.push({
             id: `inv-${inv.id}`,
             kind: 'Invoice',
             title: inv.invoiceNo,
-            subtitle: inv.customer?.firmName || 'Invoice',
+            subtitle,
             href: `/invoices/${inv.id}`,
             icon: 'receipt_long',
           });

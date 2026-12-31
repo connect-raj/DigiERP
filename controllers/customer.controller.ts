@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { customerService } from '@/services/customer.service';
+import { authenticate } from '@/controllers/user.controller';
 import {
   customerListQuerySchema,
   createCustomerSchema,
@@ -7,6 +8,9 @@ import {
   setCustomerPriceSchema,
   createCustomerLineInvoiceNameSchema,
   updateCustomerLineInvoiceNameSchema,
+  createBillingProfileSchema,
+  updateBillingProfileSchema,
+  createCustomerAliasSchema,
 } from '@/validations/customer';
 import { successResponse, paginatedResponse, BadRequestError } from '@/lib/errors';
 import { parsePagination } from '@/lib/pagination';
@@ -147,6 +151,90 @@ export class CustomerController {
   async deleteLineInvoiceName(_req: NextRequest, id: string, nameId: string) {
     await customerService.deleteLineInvoiceName(id, nameId);
     return successResponse({ id: nameId });
+  }
+
+  async getBillingProfiles(req: NextRequest, id: string) {
+    authenticate(req);
+    const profiles = await customerService.getBillingProfiles(id);
+    return successResponse(profiles);
+  }
+
+  async createBillingProfile(req: NextRequest, id: string) {
+    authenticate(req);
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      throw new BadRequestError('Invalid JSON body');
+    }
+
+    const validated = createBillingProfileSchema.safeParse(body);
+    if (!validated.success) {
+      throw new BadRequestError(validated.error.issues[0]?.message ?? 'Validation error');
+    }
+
+    const profile = await customerService.createBillingProfile(id, validated.data);
+    return successResponse(profile, 201);
+  }
+
+  async updateBillingProfile(req: NextRequest, id: string, profileId: string) {
+    authenticate(req);
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      throw new BadRequestError('Invalid JSON body');
+    }
+
+    const validated = updateBillingProfileSchema.safeParse(body);
+    if (!validated.success) {
+      throw new BadRequestError(validated.error.issues[0]?.message ?? 'Validation error');
+    }
+
+    const profile = await customerService.updateBillingProfile(id, profileId, validated.data);
+    return successResponse(profile);
+  }
+
+  async deactivateBillingProfile(req: NextRequest, id: string, profileId: string) {
+    authenticate(req);
+    const profile = await customerService.deactivateBillingProfile(id, profileId);
+    return successResponse(profile);
+  }
+
+  async deleteBillingProfile(req: NextRequest, id: string, profileId: string) {
+    authenticate(req);
+    await customerService.deleteBillingProfile(id, profileId);
+    return successResponse({ id: profileId });
+  }
+
+  async getAliases(req: NextRequest, id: string) {
+    authenticate(req);
+    const aliases = await customerService.getAliases(id);
+    return successResponse(aliases);
+  }
+
+  async createAlias(req: NextRequest, id: string) {
+    authenticate(req);
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      throw new BadRequestError('Invalid JSON body');
+    }
+
+    const validated = createCustomerAliasSchema.safeParse(body);
+    if (!validated.success) {
+      throw new BadRequestError(validated.error.issues[0]?.message ?? 'Validation error');
+    }
+
+    const alias = await customerService.createAlias(id, validated.data);
+    return successResponse(alias, 201);
+  }
+
+  async deleteAlias(req: NextRequest, id: string, aliasId: string) {
+    authenticate(req);
+    await customerService.deleteAlias(id, aliasId);
+    return successResponse({ id: aliasId });
   }
 }
 

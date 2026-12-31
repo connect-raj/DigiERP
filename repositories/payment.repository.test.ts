@@ -14,7 +14,7 @@ const txClient = {
 vi.mock('@/lib/prisma', () => ({
   default: {
     $transaction: vi.fn(),
-    payment: { findUnique: vi.fn(), update: vi.fn() },
+    payment: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     invoice: { findMany: vi.fn() },
     paymentAllocation: { groupBy: vi.fn() },
   },
@@ -170,5 +170,74 @@ describe('updateAllocations', () => {
       where: { paymentId: 'pay-1' },
     });
     expect(txClient.paymentAllocation.createMany).toHaveBeenCalled();
+  });
+});
+
+describe('I7: billing profiles never affect account balance or payment ownership', () => {
+  it('allocates a payment against an invoice billed under a non-default profile on the account customerId and exposes billedToName in the ledger', async () => {
+    txClient.invoice.findMany.mockResolvedValue([
+      {
+        id: 'inv-bp2',
+        customerId: 'cust-1',
+        billingProfileId: 'bp-2',
+        billedToName: 'Sister Billing LLP',
+        totalAmount: 5000,
+        status: RecordStatus.ACTIVE,
+      },
+    ]);
+    txClient.payment.create.mockResolvedValue({ id: 'pay-bp2' });
+
+    await paymentRepository.createPaymentWithAllocations(
+      baseData({
+        customerId: 'cust-1',
+        amount: 2000,
+        allocations: [{ invoiceId: 'inv-bp2', amount: 2000 }],
+      })
+    );
+
+    expect(txClient.payment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ customerId: 'cust-1', amount: 2000 }),
+      })
+    );
+
+    vi.mocked(prisma.invoice.findMany).mockResolvedValue([
+      {
+        id: 'inv-bp2',
+        invoiceNo: 'INV-2627-009',
+        billedToName: 'Sister Billing LLP',
+        type: 'STANDARD',
+        status: RecordStatus.ACTIVE,
+        date: new Date('2026-07-10'),
+        asOfDate: null,
+        totalAmount: 5000,
+        createdAt: new Date('2026-07-10'),
+        paymentAllocations: [{ amount: 2000 }],
+      },
+    ] as never);
+    vi.mocked(prisma.payment.findMany).mockResolvedValue([
+      {
+        id: 'pay-bp2',
+        amount: 2000,
+        mode: 'BANK_TRANSFER',
+        reference: 'REF-1',
+        status: RecordStatus.ACTIVE,
+        date: new Date('2026-07-11'),
+        createdAt: new Date('2026-07-11'),
+        allocations: [
+          { amount: 2000, invoice: { id: 'inv-bp2', invoiceNo: 'INV-2627-009' } },
+        ],
+      },
+    ] as never);
+
+    const ledger = await paymentRepository.findLedger('cust-1');
+    expect(ledger).toHaveLength(2);
+    expect(ledger[0].invoice).toMatchObject({
+      invoiceNo: 'INV-2627-009',
+      billedToName: 'Sister Billing LLP',
+      balanceDue: 3000,
+    });
+    // Account running balance: 5000 invoice - 2000 payment = 3000
+    expect(ledger[1].running).toBe(3000);
   });
 });

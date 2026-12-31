@@ -142,7 +142,33 @@ export class InvoiceService {
       throw new AppError(500, 'Company settings are not configured', 'SETTINGS_NOT_CONFIGURED');
     }
 
-    const gstType = determineGstType(settings.companyState, dispatchEntry.customer.state);
+    // I3: Resolve and validate the billing profile (defaults to account's default profile).
+    const billingProfile = data.billingProfileId
+      ? await customerRepository.findBillingProfileById(data.billingProfileId)
+      : await customerRepository.findDefaultBillingProfile(dispatchEntry.customerId);
+
+    if (!data.billingProfileId && !billingProfile) {
+      throw new AppError(
+        500,
+        'Default billing profile is missing for this customer',
+        'DEFAULT_BILLING_PROFILE_MISSING'
+      );
+    }
+    if (!billingProfile || billingProfile.customerId !== dispatchEntry.customerId) {
+      throw new BadRequestError(
+        'Selected billing profile does not belong to this dispatch entry customer',
+        'INVALID_BILLING_PROFILE'
+      );
+    }
+    if (!billingProfile.isActive) {
+      throw new BadRequestError(
+        'Selected billing profile is inactive and cannot be used for invoicing',
+        'BILLING_PROFILE_INACTIVE'
+      );
+    }
+
+    // I5: GST type is computed fresh from the selected billing profile's state vs companyState.
+    const gstType = determineGstType(settings.companyState, billingProfile.state);
 
     const overridesByProductId = new Map(
       (data.items ?? []).map((it) => [it.productId, it] as const)
@@ -208,6 +234,8 @@ export class InvoiceService {
     const invoice = await invoiceRepository.createInvoiceTx({
       dispatchEntryId: dispatchEntry.id,
       customerId: dispatchEntry.customerId,
+      billingProfileId: billingProfile.id,
+      billedToName: billingProfile.firmName,
       date: invoiceDate,
       financialYearStartMonth: settings.financialYearStart,
       place: dispatchEntry.place,
@@ -225,11 +253,15 @@ export class InvoiceService {
         pan: settings.companyPan,
       },
       customerSnapshot: {
+        firmName: billingProfile.firmName,
+        address: billingProfile.address ?? '',
+        city: billingProfile.city ?? '',
+        state: billingProfile.state,
+        gstin: billingProfile.gstin,
+      },
+      accountSnapshot: {
+        customerId: dispatchEntry.customerId,
         firmName: dispatchEntry.customer.firmName,
-        address: dispatchEntry.customer.address ?? '',
-        city: dispatchEntry.customer.city ?? '',
-        state: dispatchEntry.customer.state,
-        gstin: dispatchEntry.customer.gstin,
       },
       dispatchReference: {
         challanNo: dispatchEntry.challanNo,
