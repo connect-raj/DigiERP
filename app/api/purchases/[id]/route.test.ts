@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 
 vi.mock('@/lib/prisma', () => ({
   default: {
-    purchase: { findUnique: vi.fn(), update: vi.fn() },
+    purchase: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     product: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
     stockTransaction: { createMany: vi.fn() },
     $transaction: vi.fn(),
@@ -96,7 +96,7 @@ describe('/api/purchases/[id] — Decimal serialization', () => {
     ] as never);
     vi.mocked(prisma.$transaction).mockImplementation((async (fn: (tx: typeof prisma) => unknown) =>
       fn(prisma)) as unknown as typeof prisma.$transaction);
-    vi.mocked(prisma.purchase.update).mockResolvedValue({ id: 'p-1', isCancelled: true } as never);
+    vi.mocked(prisma.purchase.updateMany).mockResolvedValue({ count: 1 } as never);
     vi.mocked(prisma.stockTransaction.createMany).mockResolvedValue({ count: 1 } as never);
     vi.mocked(prisma.product.updateMany).mockResolvedValue({ count: 1 } as never);
     vi.mocked(prisma.product.findUniqueOrThrow).mockResolvedValue({
@@ -128,7 +128,7 @@ describe('/api/purchases/[id] — Decimal serialization', () => {
     ] as never);
     vi.mocked(prisma.$transaction).mockImplementation((async (fn: (tx: typeof prisma) => unknown) =>
       fn(prisma)) as unknown as typeof prisma.$transaction);
-    vi.mocked(prisma.purchase.update).mockResolvedValue({ id: 'p-1', isCancelled: true } as never);
+    vi.mocked(prisma.purchase.updateMany).mockResolvedValue({ count: 1 } as never);
     vi.mocked(prisma.product.updateMany).mockImplementation((async (args: {
       where: { currentStock?: { gte?: number } };
       data: { currentStock: { decrement: number } };
@@ -189,7 +189,7 @@ describe('/api/purchases/[id] — Decimal serialization', () => {
     ] as never);
     vi.mocked(prisma.$transaction).mockImplementation((async (fn: (tx: typeof prisma) => unknown) =>
       fn(prisma)) as unknown as typeof prisma.$transaction);
-    vi.mocked(prisma.purchase.update).mockResolvedValue({ id: 'p-1', isCancelled: true } as never);
+    vi.mocked(prisma.purchase.updateMany).mockResolvedValue({ count: 1 } as never);
     vi.mocked(prisma.product.updateMany).mockResolvedValue({ count: 0 } as never);
 
     const response = await DELETE(new NextRequest('http://localhost/api/purchases/p-1'), {
@@ -198,5 +198,33 @@ describe('/api/purchases/[id] — Decimal serialization', () => {
     const body = await response.json();
     expect(response.status).toBe(400);
     expect(body.error.message).toBe('INSUFFICIENT_STOCK_FOR_CANCELLATION');
+  });
+
+  it('rejects DELETE with PURCHASE_ALREADY_CANCELLED and skips stock writes if updateMany matches 0 rows', async () => {
+    vi.mocked(prisma.purchase.findUnique).mockResolvedValue({
+      id: 'p-1',
+      isCancelled: false,
+      items: [{ productId: 'prod-1', quantity: new Prisma.Decimal('5.000') }],
+    } as never);
+    vi.mocked(prisma.product.findMany).mockResolvedValue([
+      { id: 'prod-1', currentStock: new Prisma.Decimal('10.000') },
+    ] as never);
+    vi.mocked(prisma.$transaction).mockImplementation((async (fn: (tx: typeof prisma) => unknown) =>
+      fn(prisma)) as unknown as typeof prisma.$transaction);
+    vi.mocked(prisma.purchase.updateMany).mockResolvedValue({ count: 0 } as never);
+
+    const response = await DELETE(new NextRequest('http://localhost/api/purchases/p-1'), {
+      params: Promise.resolve({ id: 'p-1' }),
+    });
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.error.message).toBe('PURCHASE_ALREADY_CANCELLED');
+    expect(prisma.purchase.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p-1', isCancelled: false },
+      data: { isCancelled: true },
+    });
+    expect(prisma.product.updateMany).not.toHaveBeenCalled();
+    expect(prisma.stockTransaction.createMany).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { serializeDecimals } from '@/lib/serialize';
 
 export class AppError extends Error {
   constructor(
@@ -50,7 +51,7 @@ export class ConflictError extends AppError {
 }
 
 export function successResponse<T>(data: T, status = 200): NextResponse {
-  return NextResponse.json({ success: true, data }, { status });
+  return NextResponse.json({ success: true, data: serializeDecimals(data) }, { status });
 }
 
 interface PaginationMeta {
@@ -66,8 +67,8 @@ export function paginatedResponse<T>(
 ): NextResponse {
   return NextResponse.json({
     success: true,
-    data,
+    data: serializeDecimals(data),
     pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
-    ...extra,
+    ...(extra !== undefined ? serializeDecimals(extra) : {}),
   });
 }
