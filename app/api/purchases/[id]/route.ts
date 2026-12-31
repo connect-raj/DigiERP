@@ -121,10 +121,13 @@ export const DELETE = asyncHandler(
     }
 
     const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      await tx.purchase.update({
-        where: { id: id },
+      const cancelled = await tx.purchase.updateMany({
+        where: { id: id, isCancelled: false },
         data: { isCancelled: true },
       });
+      if (cancelled.count === 0) {
+        throw new BadRequestError('PURCHASE_ALREADY_CANCELLED');
+      }
 
       const stockReversed = [];
       const stockTxnData = [];

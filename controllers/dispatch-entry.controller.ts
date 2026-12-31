@@ -4,6 +4,7 @@ import { dispatchEntryService } from '@/services/dispatch-entry.service';
 import { settingsService } from '@/services/settings.service';
 import { createDispatchEntrySchema } from '@/validations/dispatch-entry';
 import { successResponse, paginatedResponse, BadRequestError, AppError } from '@/lib/errors';
+import { serializeDecimals } from '@/lib/serialize';
 import { parsePagination } from '@/lib/pagination';
 import { renderDispatchSlipPdf } from '@/lib/dispatch-slip-pdf';
 
@@ -147,7 +148,10 @@ export class DispatchEntryController {
     const { dispatchEntry, warning } = await dispatchEntryService.create(validated.data);
 
     if (warning) {
-      return NextResponse.json({ success: true, data: dispatchEntry, warning }, { status: 201 });
+      return NextResponse.json(
+        { success: true, data: serializeDecimals(dispatchEntry), warning },
+        { status: 201 }
+      );
     }
     return successResponse(dispatchEntry, 201);
   }
