@@ -381,6 +381,41 @@ model Customer {
   payments           Payment[]
   convertedInquiries Inquiry[]
   lineInvoiceNames   CustomerLineInvoiceName[]
+  billingProfiles    BillingProfile[]
+  aliases            CustomerAlias[]
+}
+
+model BillingProfile {
+  id          String   @id @default(uuid())
+  customerId  String
+  firmName    String
+  firmNameKey String
+  address     String?
+  city        String?
+  state       String
+  gstin       String?
+  isDefault   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  customer Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  invoices Invoice[]
+
+  @@unique([customerId, firmNameKey])
+  @@index([customerId])
+}
+
+model CustomerAlias {
+  id         String   @id @default(uuid())
+  customerId String
+  alias      String
+  aliasKey   String   @unique
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
 }
 
 model DispatchEntry {
@@ -427,9 +462,11 @@ model DispatchEntryItem {
 model Invoice {
   id              String       @id @default(uuid())
   invoiceNo       String?      @unique // sequential/gapless for STANDARD; null for OPENING_BALANCE
-  dispatchEntryId String?      @unique // null for OPENING_BALANCE
-  customerId      String
-  type            InvoiceType  @default(STANDARD)
+  dispatchEntryId  String?      @unique // null for OPENING_BALANCE
+  customerId       String
+  billingProfileId String?
+  billedToName     String?
+  type             InvoiceType  @default(STANDARD)
   status          RecordStatus @default(ACTIVE)
   date            DateTime     @default(now())
   asOfDate        DateTime? // OPENING_BALANCE only — controls ledger chronology
@@ -445,10 +482,12 @@ model Invoice {
 
   dispatchEntry      DispatchEntry?      @relation(fields: [dispatchEntryId], references: [id])
   customer           Customer            @relation(fields: [customerId], references: [id])
+  billingProfile     BillingProfile?     @relation(fields: [billingProfileId], references: [id], onDelete: Restrict)
   items              InvoiceItem[]
   paymentAllocations PaymentAllocation[]
 
   @@index([customerId])
+  @@index([billingProfileId])
   @@index([date])
   @@index([type])
   @@index([status])

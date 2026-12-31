@@ -26,6 +26,24 @@ const activeAllocationsSelect = {
   select: { amount: true },
 } as const;
 
+function extractSnapshotCustomerMeta(snapshot: Prisma.JsonValue | null | undefined): {
+  billedToGstin: string | null;
+  billedToState: string | null;
+} {
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+    return { billedToGstin: null, billedToState: null };
+  }
+  const customer = (snapshot as Record<string, unknown>).customer;
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) {
+    return { billedToGstin: null, billedToState: null };
+  }
+  const c = customer as Record<string, unknown>;
+  return {
+    billedToGstin: typeof c.gstin === 'string' ? c.gstin : null,
+    billedToState: typeof c.state === 'string' ? c.state : null,
+  };
+}
+
 function withDerivedBalance<
   T extends { totalAmount: Prisma.Decimal; paymentAllocations: { amount: Prisma.Decimal }[] },
 >(invoice: T) {
@@ -64,6 +82,8 @@ export interface CreateInvoiceItemInput {
 export interface CreateInvoiceData {
   dispatchEntryId: string;
   customerId: string;
+  billingProfileId: string;
+  billedToName: string;
   date: Date;
   financialYearStartMonth: number;
   place: string;
@@ -75,6 +95,7 @@ export interface CreateInvoiceData {
   items: CreateInvoiceItemInput[];
   company: InvoiceSnapshot['company'];
   customerSnapshot: InvoiceSnapshot['customer'];
+  accountSnapshot?: InvoiceSnapshot['account'];
   dispatchReference: {
     challanNo: string;
     dispatchDate: Date;
@@ -118,7 +139,14 @@ export class InvoiceRepository {
       orderBy: { date: 'desc' },
     });
 
-    let derived = rows.map(withDerivedBalance);
+    let derived = rows.map((row) => {
+      const { snapshot, ...rest } = withDerivedBalance(row);
+      const { billedToGstin } = extractSnapshotCustomerMeta(snapshot);
+      return {
+        ...rest,
+        billedToGstin,
+      };
+    });
     if (filters.paymentStatus) {
       derived = derived.filter((inv) => inv.paymentStatus === filters.paymentStatus);
     }
@@ -153,7 +181,14 @@ export class InvoiceRepository {
         paymentAllocations: activeAllocationsSelect,
       },
     });
-    return invoice ? withDerivedBalance(invoice) : null;
+    if (!invoice) return null;
+    const derived = withDerivedBalance(invoice);
+    const { billedToGstin, billedToState } = extractSnapshotCustomerMeta(invoice.snapshot);
+    return {
+      ...derived,
+      billedToGstin,
+      billedToState,
+    };
   }
 
   async findSnapshotById(id: string) {
@@ -215,6 +250,8 @@ export class InvoiceRepository {
         const snapshot: InvoiceSnapshot = {
           company: data.company,
           customer: data.customerSnapshot,
+          billingProfileId: data.billingProfileId,
+          ...(data.accountSnapshot && { account: data.accountSnapshot }),
           invoice: {
             invoiceNo,
             date: data.date.toISOString(),
@@ -253,6 +290,8 @@ export class InvoiceRepository {
               invoiceNo,
               dispatchEntryId: data.dispatchEntryId,
               customerId: data.customerId,
+              billingProfileId: data.billingProfileId,
+              billedToName: data.billedToName,
               date: data.date,
               place: data.place,
               transport: data.transport,

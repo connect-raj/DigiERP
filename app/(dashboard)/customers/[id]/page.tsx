@@ -4,6 +4,8 @@ import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import CustomerFormDrawer, { Customer } from '../_components/CustomerFormDrawer';
+import { BillingProfilesSection, type BillingProfile } from '../_components/BillingProfilesSection';
+import { CustomerAliasesSection, type CustomerAlias } from '../_components/CustomerAliasesSection';
 import RecordPaymentModal from '../../payments/_components/RecordPaymentModal';
 import AllocatePaymentsModal from '../../payments/_components/AllocatePaymentsModal';
 import { useBreadcrumbLabel } from '@/components/BreadcrumbContext';
@@ -60,6 +62,7 @@ type DispatchEntry = {
 type Invoice = {
   id: string;
   invoiceNo: string;
+  billedToName?: string | null;
   date: string;
   totalAmount: string | number;
   paymentStatus: 'UNPAID' | 'PARTIAL' | 'PAID';
@@ -95,7 +98,9 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
   const router = useRouter();
   const { id } = use(params);
 
-  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [customer, setCustomer] = useState<
+    (Customer & { billingProfiles?: BillingProfile[]; aliases?: CustomerAlias[] }) | null
+  >(null);
   const [prices, setPrices] = useState<CustomerPrice[]>([]);
   const [priceHistory, setPriceHistory] = useState<PriceHistoryRow[]>([]);
   const [dispatchEntries, setDispatchEntries] = useState<DispatchEntry[]>([]);
@@ -921,6 +926,9 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
                       <p className="text-on-surface font-mono font-semibold">{invoice.invoiceNo}</p>
                       <p className="text-on-surface-variant text-[12px]">
                         {formatDate(invoice.date)}
+                        {invoice.billedToName && invoice.billedToName !== customer.firmName
+                          ? ` · Billed to: ${invoice.billedToName}`
+                          : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -1048,6 +1056,19 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
               )}
             </div>
           </DetailCard>
+
+          {/* Billing Profiles & Aliases */}
+          <BillingProfilesSection
+            customerId={id}
+            profiles={customer.billingProfiles ?? []}
+            onChanged={fetchData}
+          />
+
+          <CustomerAliasesSection
+            customerId={id}
+            aliases={customer.aliases ?? []}
+            onChanged={fetchData}
+          />
 
           {/* Billing Mode & Opening Balance */}
           <DetailCard title="Billing">

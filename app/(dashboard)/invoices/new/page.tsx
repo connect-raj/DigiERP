@@ -77,6 +77,15 @@ type DispatchEntry = {
   invoice?: { id: string; invoiceNo: string } | null;
 };
 
+type BillingProfileOption = {
+  id: string;
+  firmName: string;
+  state: string;
+  gstin?: string | null;
+  isDefault: boolean;
+  isActive: boolean;
+};
+
 const ERROR_MESSAGES: Record<string, string> = {
   DISPATCH_ENTRY_NOT_FOUND: 'This dispatch entry could not be found. It may have been removed.',
   DISPATCH_ENTRY_ALREADY_BILLED: 'This dispatch entry has already been invoiced.',
@@ -87,6 +96,11 @@ const ERROR_MESSAGES: Record<string, string> = {
     'Price not set for one of the items — set a customer price or product base price before invoicing.',
   TAX_CLASS_MISSING_HSN:
     "One of the items' tax class has no HSN code set — fix it in Settings before invoicing.",
+  DEFAULT_BILLING_PROFILE_MISSING:
+    'This customer has no default billing profile configured. Please contact your administrator.',
+  INVALID_BILLING_PROFILE: 'The selected billing profile does not belong to this customer.',
+  BILLING_PROFILE_INACTIVE:
+    'The selected billing profile is inactive. Choose an active billing profile.',
 };
 
 function formatINR(val: string | number) {
@@ -123,6 +137,9 @@ function CreateInvoiceContent() {
   // Per-product edited base name (line-name tier only — colour/pack suffix stays auto-appended).
   const [editedNames, setEditedNames] = useState<Record<string, string>>({});
   const [rememberFlags, setRememberFlags] = useState<Record<string, boolean>>({});
+
+  const [billingProfiles, setBillingProfiles] = useState<BillingProfileOption[]>([]);
+  const [selectedBillingProfileId, setSelectedBillingProfileId] = useState<string>('');
 
   const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -209,6 +226,38 @@ function CreateInvoiceContent() {
     fetchPreview();
   }, [selectedId]);
 
+  useEffect(() => {
+    const customerId = entry?.customer?.id;
+    if (!customerId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setBillingProfiles([]);
+      setSelectedBillingProfileId('');
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/customers/${customerId}/billing-profiles`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        const active = ((data.data ?? []) as BillingProfileOption[]).filter((p) => p.isActive);
+        setBillingProfiles(active);
+        const def = active.find((p) => p.isDefault) ?? active[0];
+        setSelectedBillingProfileId(def?.id ?? '');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('Failed to load billing profiles', err);
+        showErrorToast(err, 'Failed to load billing profiles');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [entry?.customer?.id]);
+
+  const selectedProfile = billingProfiles.find((p) => p.id === selectedBillingProfileId) ?? null;
+  const showBillingProfileSelector =
+    billingProfiles.length > 1 || (billingProfiles.length === 1 && !billingProfiles[0].isDefault);
+
   const handleGenerate = async () => {
     if (!entry) return;
     try {
@@ -228,6 +277,7 @@ function CreateInvoiceContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           dispatchEntryId: entry.id,
+          ...(selectedBillingProfileId && { billingProfileId: selectedBillingProfileId }),
           date: new Date(invoiceDate).toISOString(),
           ...(items.length > 0 && { items }),
         }),
@@ -440,6 +490,30 @@ function CreateInvoiceContent() {
                   className="bg-surface-container-low border-outline-variant text-body-md text-primary focus:border-secondary w-full rounded-xl border-[0.5px] p-3 transition-colors outline-none"
                 />
               </div>
+              {showBillingProfileSelector && (
+                <div className="flex flex-col gap-2 md:col-span-2">
+                  <label className="font-label-caps text-label-caps text-on-surface-variant uppercase">
+                    Bill To (Billing Profile) *
+                  </label>
+                  <select
+                    value={selectedBillingProfileId}
+                    onChange={(e) => setSelectedBillingProfileId(e.target.value)}
+                    className="bg-surface-container-low border-outline-variant text-body-md text-primary focus:border-secondary w-full rounded-xl border-[0.5px] p-3 transition-colors outline-none"
+                  >
+                    {billingProfiles.map((profile) => (
+                      <option key={profile.id} value={profile.id}>
+                        {profile.firmName}
+                        {profile.isDefault ? ' (Default)' : ''} · {profile.state}
+                        {profile.gstin ? ` · ${profile.gstin}` : ' · Unregistered'}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-on-surface-variant text-[11px]">
+                    GST is computed from the selected billing profile&apos;s state. Account balance
+                    and payments remain on {entry.customer.firmName}.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 
@@ -616,6 +690,14 @@ function CreateInvoiceContent() {
                   {formatDate(new Date(invoiceDate).toISOString())}
                 </span>
               </div>
+              {selectedProfile && selectedProfile.firmName !== entry.customer.firmName && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-on-surface-variant">Billed To</span>
+                  <span className="text-primary text-right font-semibold">
+                    {selectedProfile.firmName} ({selectedProfile.state})
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-on-surface-variant">Product Total</span>
                 <span className="text-primary font-data-tabular font-semibold">

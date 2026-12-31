@@ -2,6 +2,7 @@ import prisma from '@/lib/prisma';
 import { Prisma, InquirySource, InquiryStatus, InquiryInterest, InkType } from '@prisma/client';
 import { PublicInquiryCreateInput } from '@/validations/inquiry';
 import { ConflictError } from '@/lib/errors';
+import { createCustomerWithDefaultProfile } from '@/repositories/customer.repository';
 
 export interface InquiryFilters {
   source?: InquirySource;
@@ -93,12 +94,10 @@ export class InquiryRepository {
         );
       }
 
-      const customer = await tx.customer.create({
-        data: {
-          firmName: inquiry.company,
-          phone: inquiry.phone,
-          state,
-        },
+      const customer = await createCustomerWithDefaultProfile(tx, {
+        firmName: inquiry.company,
+        phone: inquiry.phone,
+        state,
       });
 
       const updatedInquiry = await tx.inquiry.update({
