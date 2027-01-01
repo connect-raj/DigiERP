@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { invoiceService } from '@/services/invoice.service';
 import { createInvoiceSchema, setOpeningBalanceSchema } from '@/validations/invoice';
 import { successResponse, paginatedResponse, BadRequestError } from '@/lib/errors';
-import { authenticate } from '@/controllers/user.controller';
+import { requireSession } from '@/lib/session';
 import { parsePagination } from '@/lib/pagination';
 import { renderInvoicePdf, InvoiceSnapshot } from '@/lib/invoice-pdf';
 import { InvoiceFilters } from '@/repositories/invoice.repository';
@@ -94,7 +94,7 @@ export class InvoiceController {
   }
 
   async setOpeningBalance(req: NextRequest, customerId: string) {
-    authenticate(req);
+    await requireSession(req);
 
     let body: unknown;
     try {

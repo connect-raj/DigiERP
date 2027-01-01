@@ -1,27 +1,11 @@
 import { userRepository } from '@/repositories/user.repository';
-import { hashPassword, verifyPassword, signToken, omitPassword } from '@/lib/auth-utils';
-import { BadRequestError, UnauthorizedError } from '@/lib/errors';
-import { RegisterInput, LoginInput } from '@/validations/auth';
+import { hashPassword, verifyPassword, signToken, needsPasswordUpgrade } from '@/lib/auth-utils';
+import { UnauthorizedError } from '@/lib/errors';
+import { LoginInput } from '@/validations/auth';
 
 export class AuthService {
-  async register(input: RegisterInput) {
-    const existingUser = await userRepository.findByUsername(input.username);
-    if (existingUser) {
-      throw new BadRequestError('Username is already taken');
-    }
-
-    const passwordHash = hashPassword(input.password);
-    const user = await userRepository.create({
-      username: input.username,
-      passwordHash,
-      role: input.role,
-    });
-
-    return omitPassword(user);
-  }
-
   async login(input: LoginInput) {
-    const user = await userRepository.findByUsername(input.username);
+    const user = await userRepository.findByUsername(input.username.trim().toLowerCase());
     if (!user) {
       throw new UnauthorizedError('Invalid username or password');
     }
@@ -35,6 +19,10 @@ export class AuthService {
       throw new UnauthorizedError('Your account status is not active');
     }
 
+    if (needsPasswordUpgrade(user.passwordHash)) {
+      await userRepository.update(user.id, { passwordHash: hashPassword(input.password) });
+    }
+
     const tokenPayload = {
       id: user.id,
       username: user.username,
@@ -42,9 +30,10 @@ export class AuthService {
     };
 
     const token = signToken(tokenPayload);
+    const safeUser = await userRepository.findSafeById(user.id);
 
     return {
-      user: omitPassword(user),
+      user: safeUser,
       token,
     };
   }

@@ -43,8 +43,13 @@ export default function SettingsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
+    fetch('/api/auth/me')
+      .then((response) => response.json())
+      .then((json) => setIsAdmin(json.data?.role === 'admin'))
+      .catch(() => setIsAdmin(false));
     const load = async () => {
       try {
         const res = await fetch('/api/settings');
@@ -239,6 +244,21 @@ export default function SettingsPage() {
           Manage Ingestion Keys
         </a>
       </div>
+
+      {isAdmin && (
+        <div className="border-border bg-surface-container-low mt-6 max-w-2xl rounded-xl border p-6">
+          <h2 className="font-display text-primary text-lg font-semibold tracking-tight">Users</h2>
+          <p className="text-on-surface-variant mt-1 text-[13px]">
+            Create team accounts, manage roles, and deactivate access.
+          </p>
+          <a
+            href="/settings/users"
+            className="border-border bg-surface-container text-on-surface hover:bg-surface-container-high mt-4 inline-block rounded-lg border px-5 py-2 text-[13px] font-medium transition-all"
+          >
+            Manage Users
+          </a>
+        </div>
+      )}
 
       <div className="border-border bg-surface-container-low mt-6 max-w-2xl rounded-xl border p-6">
         <h2 className="font-display text-primary text-lg font-semibold tracking-tight">

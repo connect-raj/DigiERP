@@ -116,6 +116,8 @@ export const ALL_COMMAND_NAV_ITEMS: NavItem[] = [
     icon: 'key',
     group: 'System',
   },
+  { label: 'Users', href: '/settings/users', icon: 'manage_accounts', group: 'System' },
+  { label: 'My Account', href: '/account', icon: 'person', group: 'System' },
 ];
 
 /** Named sub-route segments that get a friendly breadcrumb label. */
@@ -125,6 +127,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   'application-types': 'Application Types',
   'ingestion-keys': 'Ingestion Keys',
   'public-api-keys': 'Public API Keys',
+  users: 'Users',
 };
 
 function titleCase(segment: string) {

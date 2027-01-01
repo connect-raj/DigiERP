@@ -1,59 +1,62 @@
-import { describe, it, expect } from 'vitest';
-import { hashPassword, verifyPassword, signToken, verifyToken } from './auth-utils';
+import crypto from 'node:crypto';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  hashPassword,
+  needsPasswordUpgrade,
+  signToken,
+  verifyPassword,
+  verifyToken,
+} from './auth-utils';
 
-describe('Auth Utilities', () => {
-  describe('Password Hashing & Verification', () => {
-    it('should generate a hashed string with salt-colon-hash format', () => {
-      const password = 'my-super-secret-password';
-      const hash = hashPassword(password);
-
-      expect(hash).toContain(':');
-      const parts = hash.split(':');
-      expect(parts.length).toBe(2);
-      expect(parts[0]).toHaveLength(32); // Hex salt
-      expect(parts[1]).toHaveLength(128); // Hex SHA-512 hash
-    });
-
-    it('should verify the correct password and reject incorrect ones', () => {
-      const password = 'my-super-secret-password';
-      const hash = hashPassword(password);
-
-      expect(verifyPassword(password, hash)).toBe(true);
-      expect(verifyPassword('wrong-password', hash)).toBe(false);
-    });
-
-    it('should return false if the stored hash has invalid format', () => {
-      expect(verifyPassword('password', 'invalidhash')).toBe(false);
-      expect(verifyPassword('password', 'salt:')).toBe(false);
-    });
+describe('auth utilities', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
-  describe('JWT Stateless Tokens', () => {
-    it('should sign and verify a payload successfully', () => {
-      const payload = { userId: '123', role: 'admin' };
-      const token = signToken(payload);
+  it('creates and verifies scrypt hashes', () => {
+    const hash = hashPassword('correct horse battery staple');
+    expect(hash).toMatch(/^scrypt\$16384\$8\$1\$/);
+    expect(verifyPassword('correct horse battery staple', hash)).toBe(true);
+    expect(verifyPassword('wrong password', hash)).toBe(false);
+    expect(needsPasswordUpgrade(hash)).toBe(false);
+  });
 
-      expect(token).toContain('.');
-      const decoded = verifyToken(token);
-      expect(decoded).not.toBeNull();
-      expect(decoded!.userId).toBe('123');
-      expect(decoded!.role).toBe('admin');
-    });
+  it('verifies legacy PBKDF2 hashes', () => {
+    const salt = 'deadbeef';
+    const hash = crypto.pbkdf2Sync('legacy password', salt, 1000, 64, 'sha512').toString('hex');
+    expect(verifyPassword('legacy password', `${salt}:${hash}`)).toBe(true);
+    expect(verifyPassword('wrong', `${salt}:${hash}`)).toBe(false);
+    expect(needsPasswordUpgrade(`${salt}:${hash}`)).toBe(true);
+  });
 
-    it('should return null for malformed tokens', () => {
-      expect(verifyToken('invalid-token')).toBeNull();
-      expect(verifyToken('part1.part2')).toBeNull();
-    });
+  it('adds iat and exp and rejects expired or malformed tokens', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    const token = signToken({ id: '1', username: 'admin', role: 'admin' });
+    const payload = verifyToken(token)!;
+    expect(payload.iat).toBe(Math.floor(Date.now() / 1000));
+    expect(payload.exp).toBe(Number(payload.iat) + 30 * 24 * 60 * 60);
+    vi.setSystemTime(new Date('2026-02-01T00:00:00Z'));
+    expect(verifyToken(token)).toBeNull();
+    expect(verifyToken('broken')).toBeNull();
+  });
 
-    it('should return null for tokens with invalid signatures', () => {
-      const payload = { userId: '123' };
-      const token = signToken(payload);
+  it('rejects a tampered signature using the timing safe comparison path', () => {
+    const timingSafeEqual = vi.spyOn(crypto, 'timingSafeEqual');
+    const token = signToken({ id: '1', username: 'admin', role: 'admin' });
+    const [header, body, signature] = token.split('.');
+    const replacement = signature[0] === 'a' ? 'b' : 'a';
+    const changed = `${header}.${body}.${replacement}${signature.slice(1)}`;
+    expect(verifyToken(changed)).toBeNull();
+    expect(timingSafeEqual).toHaveBeenCalled();
+  });
 
-      // Corrupt signature
-      const parts = token.split('.');
-      const corruptedToken = `${parts[0]}.${parts[1]}.corruptedsignature`;
-
-      expect(verifyToken(corruptedToken)).toBeNull();
-    });
+  it('throws at token use in production without a valid secret', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('JWT_SECRET', 'short');
+    expect(() => signToken({ id: '1', username: 'admin', role: 'admin' })).toThrow(/JWT_SECRET/);
+    expect(() => verifyToken('a.b.c')).toThrow(/JWT_SECRET/);
   });
 });

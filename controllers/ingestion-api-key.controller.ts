@@ -4,8 +4,8 @@ import {
   createIngestionApiKeySchema,
   updateIngestionApiKeySchema,
 } from '@/validations/ingestion-api-key';
-import { successResponse, BadRequestError, ForbiddenError } from '@/lib/errors';
-import { authenticate } from '@/controllers/user.controller';
+import { successResponse, BadRequestError } from '@/lib/errors';
+import { requireAdmin } from '@/lib/session';
 
 async function parseBody(req: NextRequest): Promise<unknown> {
   try {
@@ -17,22 +17,15 @@ async function parseBody(req: NextRequest): Promise<unknown> {
 
 /** These keys gate a public data-ingestion endpoint, so provisioning/revoking
  * them is restricted to admins, not any authenticated user. */
-function requireAdmin(req: NextRequest) {
-  const currentUser = authenticate(req);
-  if (currentUser.role !== 'admin') {
-    throw new ForbiddenError('Only administrators can manage ingestion API keys');
-  }
-}
-
 export class IngestionApiKeyController {
   async getAll(req: NextRequest) {
-    requireAdmin(req);
+    await requireAdmin(req);
     const apiKeys = await ingestionApiKeyService.getAll();
     return successResponse(apiKeys);
   }
 
   async create(req: NextRequest) {
-    requireAdmin(req);
+    await requireAdmin(req);
     const body = await parseBody(req);
 
     const validated = createIngestionApiKeySchema.safeParse(body);
@@ -47,7 +40,7 @@ export class IngestionApiKeyController {
   }
 
   async update(req: NextRequest, id: string) {
-    requireAdmin(req);
+    await requireAdmin(req);
     const body = await parseBody(req);
 
     const validated = updateIngestionApiKeySchema.safeParse(body);

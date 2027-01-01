@@ -26,7 +26,8 @@ export type Status =
   // Generic
   | 'DRAFT'
   | 'OVERDUE'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'INACTIVE';
 
 const STATUS_TONE: Record<Status, Tone> = {
   UNPAID: 'warning',
@@ -44,6 +45,7 @@ const STATUS_TONE: Record<Status, Tone> = {
   DRAFT: 'neutral',
   OVERDUE: 'error',
   CANCELLED: 'error',
+  INACTIVE: 'neutral',
 };
 
 const TONE_CLASS: Record<Tone, string> = {

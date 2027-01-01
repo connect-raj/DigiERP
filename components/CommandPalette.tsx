@@ -10,6 +10,7 @@ import { ALL_COMMAND_NAV_ITEMS, QUICK_CREATE_ITEMS } from '@/lib/navigation';
 interface CommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  role?: string;
 }
 
 interface SearchHit {
@@ -21,7 +22,7 @@ interface SearchHit {
   icon: string;
 }
 
-export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
+export function CommandPalette({ open, onOpenChange, role }: CommandPaletteProps) {
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
   const [query, setQuery] = useState('');
@@ -288,7 +289,9 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               heading="Modules & Pages"
               className="text-on-surface-variant mt-2 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:uppercase"
             >
-              {ALL_COMMAND_NAV_ITEMS.map((item) => (
+              {ALL_COMMAND_NAV_ITEMS.filter(
+                (item) => item.href !== '/settings/users' || role === 'admin'
+              ).map((item) => (
                 <Command.Item
                   key={item.href}
                   value={`${item.group ?? ''} ${item.label} ${item.href}`}

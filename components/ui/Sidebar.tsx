@@ -207,10 +207,11 @@ export default function Sidebar({
           )}
         >
           {user && (
-            <div
+            <Link
+              href="/account"
               title={`${user.username} (${user.role})`}
               className={cn(
-                'bg-surface-container border-border mb-1.5 flex items-center gap-2.5 rounded-lg border px-2.5 py-2',
+                'bg-surface-container border-border hover:bg-surface-container-high mb-1.5 flex items-center gap-2.5 rounded-lg border px-2.5 py-2',
                 collapsed && 'lg:justify-center lg:px-0'
               )}
             >
@@ -223,7 +224,7 @@ export default function Sidebar({
                   {user.role}
                 </p>
               </div>
-            </div>
+            </Link>
           )}
 
           {renderLink(SETTINGS_ITEM)}

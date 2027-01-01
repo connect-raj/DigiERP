@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server';
 import { publicApiKeyService } from '@/services/public-api-key.service';
 import { createPublicApiKeySchema, updatePublicApiKeySchema } from '@/validations/public-api-key';
-import { successResponse, BadRequestError, ForbiddenError } from '@/lib/errors';
-import { authenticate } from '@/controllers/user.controller';
+import { successResponse, BadRequestError } from '@/lib/errors';
+import { requireAdmin } from '@/lib/session';
 
 async function parseBody(req: NextRequest): Promise<unknown> {
   try {
@@ -15,22 +15,15 @@ async function parseBody(req: NextRequest): Promise<unknown> {
 /** These keys gate the public marketing-site API, so provisioning/revoking
  * them is restricted to admins, not any authenticated user — same rule as
  * ingestion API keys. */
-function requireAdmin(req: NextRequest) {
-  const currentUser = authenticate(req);
-  if (currentUser.role !== 'admin') {
-    throw new ForbiddenError('Only administrators can manage public API keys');
-  }
-}
-
 export class PublicApiKeyController {
   async getAll(req: NextRequest) {
-    requireAdmin(req);
+    await requireAdmin(req);
     const apiKeys = await publicApiKeyService.getAll();
     return successResponse(apiKeys);
   }
 
   async create(req: NextRequest) {
-    requireAdmin(req);
+    await requireAdmin(req);
     const body = await parseBody(req);
 
     const validated = createPublicApiKeySchema.safeParse(body);
@@ -45,7 +38,7 @@ export class PublicApiKeyController {
   }
 
   async update(req: NextRequest, id: string) {
-    requireAdmin(req);
+    await requireAdmin(req);
     const body = await parseBody(req);
 
     const validated = updatePublicApiKeySchema.safeParse(body);

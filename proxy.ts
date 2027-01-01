@@ -8,9 +8,10 @@ import { rateLimit, clientKeyFromHeaders } from '@/lib/rate-limit';
  * runtime, so it can use the Node `crypto`-based `verifyToken` directly.
  *
  * Enforces authentication on every page and business API route, plus basic rate
- * limiting on API calls. `/api/auth/*` (login/register/logout) is excluded via
- * the matcher and an in-function guard so credentials can be exchanged before a
- * session exists. Unauthenticated page requests are redirected to `/login`
+ * limiting on API calls. `/api/auth/*` is excluded via the matcher and an
+ * in-function guard so credentials can be exchanged before a session exists;
+ * login applies its own username/IP-aware throttle in the auth controller.
+ * Unauthenticated page requests are redirected to `/login`
  * (an "optimistic" UI-level check per Next's proxy guidance); the API layer
  * remains the authoritative data-access gate.
  */

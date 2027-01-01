@@ -1,9 +1,20 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { proxy, config } from './proxy';
 import { signToken } from '@/lib/auth-utils';
 import { __resetRateLimitStore } from '@/lib/rate-limit';
+
+const originalJwtSecret = process.env.JWT_SECRET;
+
+beforeAll(() => {
+  process.env.JWT_SECRET = 'test-secret-with-at-least-32-characters-1234';
+});
+
+afterAll(() => {
+  if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
+  else process.env.JWT_SECRET = originalJwtSecret;
+});
 
 describe('proxy matcher', () => {
   it('matches page routes', () => {
