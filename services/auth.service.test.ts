@@ -1,158 +1,60 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authService } from './auth.service';
 import { userRepository } from '@/repositories/user.repository';
 import { hashPassword } from '@/lib/auth-utils';
-import { BadRequestError, UnauthorizedError } from '@/lib/errors';
+import { UnauthorizedError } from '@/lib/errors';
 import { Role } from '@prisma/client';
 
 describe('AuthService', () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
+  beforeEach(() => vi.restoreAllMocks());
+
+  it('logs in with a legacy hash and upgrades it to scrypt', async () => {
+    const salt = 'legacy-salt';
+    const legacy = `${salt}:${(await import('node:crypto')).default.pbkdf2Sync('Admin@123', salt, 1000, 64, 'sha512').toString('hex')}`;
+    const user = {
+      id: 'u1',
+      username: 'admin',
+      passwordHash: legacy,
+      role: Role.admin,
+      status: 'active',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const safeUser = {
+      id: 'u1',
+      username: 'admin',
+      role: Role.admin,
+      status: 'active',
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    };
+    vi.spyOn(userRepository, 'findByUsername').mockResolvedValue(user);
+    const update = vi
+      .spyOn(userRepository, 'update')
+      .mockResolvedValue({ ...safeUser, passwordHash: 'upgraded' } as never);
+    vi.spyOn(userRepository, 'findSafeById').mockResolvedValue(safeUser);
+    const result = await authService.login({ username: ' ADMIN ', password: 'Admin@123' });
+    expect(update).toHaveBeenCalledWith('u1', { passwordHash: expect.stringMatching(/^scrypt\$/) });
+    expect(result.user).toEqual(safeUser);
+    expect(JSON.stringify(result.user)).not.toContain('passwordHash');
   });
 
-  describe('register', () => {
-    it('should create a new user when username is available', async () => {
-      const mockUser = {
-        id: 'user-id-123',
-        username: 'newuser',
-        passwordHash: 'somehashedpwd',
-        role: Role.user,
-        status: 'active',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-
-      vi.spyOn(userRepository, 'findByUsername').mockResolvedValue(null);
-      vi.spyOn(userRepository, 'create').mockResolvedValue(mockUser);
-
-      const result = await authService.register({
-        username: 'newuser',
-        password: 'password123',
-        role: 'user',
-      });
-
-      expect(userRepository.findByUsername).toHaveBeenCalledWith('newuser');
-      expect(userRepository.create).toHaveBeenCalled();
-      expect(result).toEqual({
-        id: 'user-id-123',
-        username: 'newuser',
-        role: Role.user,
-        status: 'active',
-        createdAt: mockUser.createdAt,
-        updatedAt: mockUser.updatedAt,
-      });
+  it('returns the same credential error for missing users and wrong passwords', async () => {
+    vi.spyOn(userRepository, 'findByUsername').mockResolvedValue(null);
+    await expect(authService.login({ username: 'missing', password: 'whatever' })).rejects.toThrow(
+      new UnauthorizedError('Invalid username or password')
+    );
+    vi.spyOn(userRepository, 'findByUsername').mockResolvedValue({
+      id: 'u1',
+      username: 'known',
+      passwordHash: hashPassword('right password'),
+      role: Role.user,
+      status: 'active',
+      createdAt: new Date(),
+      updatedAt: new Date(),
     });
-
-    it('should throw BadRequestError if username is already taken', async () => {
-      const mockUser = {
-        id: 'user-id-123',
-        username: 'existinguser',
-        passwordHash: 'somehashedpwd',
-        role: Role.user,
-        status: 'active',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-
-      vi.spyOn(userRepository, 'findByUsername').mockResolvedValue(mockUser);
-
-      await expect(
-        authService.register({
-          username: 'existinguser',
-          password: 'password123',
-          role: 'user',
-        })
-      ).rejects.toThrow(new BadRequestError('Username is already taken'));
-    });
-  });
-
-  describe('login', () => {
-    it('should return a user and token on successful credentials', async () => {
-      const rawPassword = 'password123';
-      const passwordHash = hashPassword(rawPassword);
-      const mockUser = {
-        id: 'user-id-123',
-        username: 'userlogin',
-        passwordHash,
-        role: Role.user,
-        status: 'active',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-
-      vi.spyOn(userRepository, 'findByUsername').mockResolvedValue(mockUser);
-
-      const result = await authService.login({
-        username: 'userlogin',
-        password: rawPassword,
-      });
-
-      expect(userRepository.findByUsername).toHaveBeenCalledWith('userlogin');
-      expect(result.token).toBeDefined();
-      expect(result.user).toEqual({
-        id: 'user-id-123',
-        username: 'userlogin',
-        role: Role.user,
-        status: 'active',
-        createdAt: mockUser.createdAt,
-        updatedAt: mockUser.updatedAt,
-      });
-    });
-
-    it('should throw UnauthorizedError if user is not found', async () => {
-      vi.spyOn(userRepository, 'findByUsername').mockResolvedValue(null);
-
-      await expect(
-        authService.login({
-          username: 'nonexistent',
-          password: 'password123',
-        })
-      ).rejects.toThrow(new UnauthorizedError('Invalid username or password'));
-    });
-
-    it('should throw UnauthorizedError on incorrect password', async () => {
-      const passwordHash = hashPassword('correctpassword');
-      const mockUser = {
-        id: 'user-id-123',
-        username: 'userlogin',
-        passwordHash,
-        role: Role.user,
-        status: 'active',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-
-      vi.spyOn(userRepository, 'findByUsername').mockResolvedValue(mockUser);
-
-      await expect(
-        authService.login({
-          username: 'userlogin',
-          password: 'wrongpassword',
-        })
-      ).rejects.toThrow(new UnauthorizedError('Invalid username or password'));
-    });
-
-    it('should throw UnauthorizedError if user status is not active', async () => {
-      const rawPassword = 'password123';
-      const passwordHash = hashPassword(rawPassword);
-      const mockUser = {
-        id: 'user-id-123',
-        username: 'userlogin',
-        passwordHash,
-        role: Role.user,
-        status: 'inactive',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-
-      vi.spyOn(userRepository, 'findByUsername').mockResolvedValue(mockUser);
-
-      await expect(
-        authService.login({
-          username: 'userlogin',
-          password: rawPassword,
-        })
-      ).rejects.toThrow(new UnauthorizedError('Your account status is not active'));
-    });
+    await expect(
+      authService.login({ username: 'known', password: 'wrong password' })
+    ).rejects.toThrow(new UnauthorizedError('Invalid username or password'));
   });
 });

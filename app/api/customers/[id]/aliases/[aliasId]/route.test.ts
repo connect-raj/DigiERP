@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 
 vi.mock('@/lib/prisma', () => ({
   default: {
+    user: { findUnique: vi.fn().mockResolvedValue({ id: 'user-1', username: 'admin', role: 'admin', status: 'active' }) },
     customer: { findUnique: vi.fn() },
     settings: { findFirst: vi.fn() },
     customerAlias: { findUnique: vi.fn(), delete: vi.fn() },

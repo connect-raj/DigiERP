@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { customerService } from '@/services/customer.service';
-import { authenticate } from '@/controllers/user.controller';
+import { requireSession } from '@/lib/session';
 import {
   customerListQuerySchema,
   createCustomerSchema,
@@ -154,13 +154,13 @@ export class CustomerController {
   }
 
   async getBillingProfiles(req: NextRequest, id: string) {
-    authenticate(req);
+    await requireSession(req);
     const profiles = await customerService.getBillingProfiles(id);
     return successResponse(profiles);
   }
 
   async createBillingProfile(req: NextRequest, id: string) {
-    authenticate(req);
+    await requireSession(req);
     let body: unknown;
     try {
       body = await req.json();
@@ -178,7 +178,7 @@ export class CustomerController {
   }
 
   async updateBillingProfile(req: NextRequest, id: string, profileId: string) {
-    authenticate(req);
+    await requireSession(req);
     let body: unknown;
     try {
       body = await req.json();
@@ -196,25 +196,25 @@ export class CustomerController {
   }
 
   async deactivateBillingProfile(req: NextRequest, id: string, profileId: string) {
-    authenticate(req);
+    await requireSession(req);
     const profile = await customerService.deactivateBillingProfile(id, profileId);
     return successResponse(profile);
   }
 
   async deleteBillingProfile(req: NextRequest, id: string, profileId: string) {
-    authenticate(req);
+    await requireSession(req);
     await customerService.deleteBillingProfile(id, profileId);
     return successResponse({ id: profileId });
   }
 
   async getAliases(req: NextRequest, id: string) {
-    authenticate(req);
+    await requireSession(req);
     const aliases = await customerService.getAliases(id);
     return successResponse(aliases);
   }
 
   async createAlias(req: NextRequest, id: string) {
-    authenticate(req);
+    await requireSession(req);
     let body: unknown;
     try {
       body = await req.json();
@@ -232,7 +232,7 @@ export class CustomerController {
   }
 
   async deleteAlias(req: NextRequest, id: string, aliasId: string) {
-    authenticate(req);
+    await requireSession(req);
     await customerService.deleteAlias(id, aliasId);
     return successResponse({ id: aliasId });
   }

@@ -4,7 +4,7 @@ import { paymentService } from '@/services/payment.service';
 import { createPaymentSchema, updateAllocationsSchema } from '@/validations/payment';
 import { successResponse, paginatedResponse, BadRequestError } from '@/lib/errors';
 import { getPaymentOnAccount } from '@/lib/balance';
-import { authenticate } from '@/controllers/user.controller';
+import { requireSession } from '@/lib/session';
 import { parsePagination } from '@/lib/pagination';
 import { PaymentFilters } from '@/repositories/payment.repository';
 
@@ -55,7 +55,7 @@ export class PaymentController {
   }
 
   async create(req: NextRequest) {
-    const currentUser = authenticate(req);
+    const currentUser = await requireSession(req);
     const body = await parseBody(req);
 
     const validated = createPaymentSchema.safeParse(body);
@@ -68,7 +68,7 @@ export class PaymentController {
   }
 
   async updateAllocations(req: NextRequest, id: string) {
-    authenticate(req);
+    await requireSession(req);
     const body = await parseBody(req);
 
     const validated = updateAllocationsSchema.safeParse(body);
@@ -81,7 +81,7 @@ export class PaymentController {
   }
 
   async void(req: NextRequest, id: string) {
-    authenticate(req);
+    await requireSession(req);
     const payment = await paymentService.voidPayment(id);
     return successResponse(payment);
   }

@@ -1,23 +1,20 @@
 import { ReactNode } from 'react';
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import DashboardShell, { type SessionUser } from '@/components/DashboardShell';
-import { verifyToken } from '@/lib/auth-utils';
+import { getSessionForToken } from '@/lib/session';
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   let user: SessionUser | null = null;
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get('session-token')?.value;
-    const payload = token ? verifyToken(token) : null;
-    if (payload && typeof payload.username === 'string') {
-      user = {
-        username: payload.username,
-        role: typeof payload.role === 'string' ? payload.role : 'STAFF',
-      };
-    }
+    user = await getSessionForToken(token);
   } catch {
     user = null;
   }
+
+  if (!user) redirect('/api/auth/session-expired');
 
   return <DashboardShell user={user}>{children}</DashboardShell>;
 }

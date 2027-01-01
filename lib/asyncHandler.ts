@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AppError } from './errors';
+import { requireSession } from './session';
 
 type RouteHandler<T extends unknown[]> = (
   req: NextRequest,
@@ -9,6 +10,10 @@ type RouteHandler<T extends unknown[]> = (
 export function asyncHandler<T extends unknown[]>(handler: RouteHandler<T>) {
   return async (req: NextRequest, ...args: T): Promise<NextResponse> => {
     try {
+      const pathname = req.nextUrl.pathname;
+      if (!pathname.startsWith('/api/auth/') && !pathname.startsWith('/api/public/')) {
+        await requireSession(req);
+      }
       return await handler(req, ...args);
     } catch (error: unknown) {
       console.error('API Error:', error);

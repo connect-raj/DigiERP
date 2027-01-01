@@ -10,7 +10,7 @@ describe('asyncHandler', () => {
       throw new BadRequestError('Invalid input', 'VALIDATION_ERROR', { field: 'gstin' });
     });
 
-    const res = await handler(new NextRequest('http://localhost/api/test'));
+    const res = await handler(new NextRequest('http://localhost/api/auth/test'));
     const body = await res.json();
 
     expect(res.status).toBe(400);
@@ -29,7 +29,7 @@ describe('asyncHandler', () => {
       throw new Error('SELECT * FROM "Customer" WHERE secret_column = ...');
     });
 
-    const res = await handler(new NextRequest('http://localhost/api/test'));
+    const res = await handler(new NextRequest('http://localhost/api/auth/test'));
     const body = await res.json();
 
     expect(res.status).toBe(500);

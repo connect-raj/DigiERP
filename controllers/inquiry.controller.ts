@@ -4,7 +4,7 @@ import { inquiryService } from '@/services/inquiry.service';
 import { updateInquiryStatusSchema, convertInquirySchema } from '@/validations/inquiry';
 import { successResponse, paginatedResponse, BadRequestError } from '@/lib/errors';
 import { parsePagination } from '@/lib/pagination';
-import { authenticate } from '@/controllers/user.controller';
+import { requireSession } from '@/lib/session';
 
 async function parseBody(req: NextRequest): Promise<unknown> {
   try {
@@ -16,7 +16,7 @@ async function parseBody(req: NextRequest): Promise<unknown> {
 
 export class InquiryController {
   async getAll(req: NextRequest) {
-    authenticate(req);
+    await requireSession(req);
     const { searchParams } = new URL(req.url);
     const source = (searchParams.get('source') as InquirySource) ?? undefined;
     const status = (searchParams.get('status') as InquiryStatus) ?? undefined;
@@ -28,13 +28,13 @@ export class InquiryController {
   }
 
   async getById(req: NextRequest, id: string) {
-    authenticate(req);
+    await requireSession(req);
     const inquiry = await inquiryService.getById(id);
     return successResponse(inquiry);
   }
 
   async updateStatus(req: NextRequest, id: string) {
-    authenticate(req);
+    await requireSession(req);
     const body = await parseBody(req);
 
     const validated = updateInquiryStatusSchema.safeParse(body);
@@ -50,14 +50,14 @@ export class InquiryController {
    * phone match without creating anything, so the UI can show a non-blocking
    * warning banner before the salesperson confirms. */
   async previewConvert(req: NextRequest, id: string) {
-    authenticate(req);
+    await requireSession(req);
     const inquiry = await inquiryService.getById(id);
     const existingMatch = await inquiryService.checkExistingCustomerByPhone(inquiry.phone);
     return successResponse({ existingMatch });
   }
 
   async convert(req: NextRequest, id: string) {
-    authenticate(req);
+    await requireSession(req);
     const body = await parseBody(req);
 
     const validated = convertInquirySchema.safeParse(body);
