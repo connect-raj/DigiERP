@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { showErrorToast, showSuccessToast } from '@/lib/toast';
 
 export default function AccountPage() {
+  const [userId, setUserId] = useState('');
   const [username, setUsername] = useState('');
   const [loading, setLoading] = useState(true);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -17,26 +18,30 @@ export default function AccountPage() {
   useEffect(() => {
     fetch('/api/auth/me')
       .then((r) => r.json())
-      .then((j) => setUsername(j.data?.username ?? ''))
+      .then((j) => {
+        setUserId(j.data?.id ?? '');
+        setUsername(j.data?.username ?? '');
+      })
       .catch((error) => showErrorToast(error, 'Failed to load account'))
       .finally(() => setLoading(false));
   }, []);
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!userId) {
+      showErrorToast('Could not determine your account');
+      return;
+    }
     if (newPassword !== confirmPassword) {
       showErrorToast('New passwords do not match');
       return;
     }
     setSaving(true);
     try {
-      const response = await fetch(
-        `/api/users/${(await (await fetch('/api/auth/me')).json()).data.id}`,
-        {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ currentPassword, password: newPassword }),
-        }
-      );
+      const response = await fetch(`/api/users/${userId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, password: newPassword }),
+      });
       const json = await response.json();
       if (!response.ok) throw new Error(json.error?.message ?? 'Could not change password');
       setCurrentPassword('');
