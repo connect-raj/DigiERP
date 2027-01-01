@@ -57,3 +57,7 @@ The project used to sync its schema with `prisma db push`, which needed no deplo
 3. **Redeploy** and check the build logs for the `prisma migrate deploy` step on the next Production deploy — it should report either "No pending migrations to apply" or list the migration(s) it applied. Preview deploys skip this step entirely (gated on `VERCEL_ENV=production` in the `vercel-build` script), so opening a PR won't touch the shared database's schema.
 
 Locally, this was verified end-to-end: `migrate status`/`migrate deploy` connect via the direct endpoint (confirmed by the reported host), while the running app's Prisma Client connects via the pooler (confirmed via `application_name = pgbouncer` on the live connection) — the intended split between migration and runtime traffic.
+
+### Authentication and first administrator
+
+Set `JWT_SECRET` to a random value of at least 32 characters. Production sign-in and token verification fail when it is missing or too short. Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` for an initial administrator; passwords must be 10�128 characters. Existing dev databases can keep signing in as `admin` with the legacy `Admin@123` hash; the next successful login upgrades it. Fresh development seeds use `admin` / `Admin@12345`. Production seeding never uses that default and does not create placeholder company settings; fill in Company Settings before issuing the first invoice. To bootstrap an administrator on an empty database, set both admin variables and run `npm run create-admin`.
