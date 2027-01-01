@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { settingsService } from '@/services/settings.service';
 import { updateSettingsSchema } from '@/validations/settings';
 import { successResponse, BadRequestError } from '@/lib/errors';
+import { requireAdmin } from '@/lib/session';
 
 export class SettingsController {
   async get() {
@@ -10,6 +11,7 @@ export class SettingsController {
   }
 
   async update(req: NextRequest) {
+    await requireAdmin(req);
     let body: unknown;
     try {
       body = await req.json();
