@@ -116,7 +116,8 @@ export function Combobox({
   };
 
   const displayLabel =
-    selected?.label ?? (resetValue !== undefined && value === resetValue ? resetLabel : null);
+    selected?.label ??
+    (resetValue !== undefined && resetValue !== '' && value === resetValue ? resetLabel : null);
 
   const showClearButton =
     !disabled && resetValue !== undefined && value !== resetValue && value !== '';

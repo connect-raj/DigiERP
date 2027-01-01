@@ -58,7 +58,7 @@ export class PurchaseService {
     const fulfilled = statsRows.filter(
       (p) => p.expectedDeliveryDate && p.receivedDate && p.receivedDate <= p.expectedDeliveryDate
     ).length;
-    const procurementHealth = totalExpected > 0 ? Math.round((fulfilled / totalExpected) * 100) : 100;
+    const procurementHealth = totalExpected > 0 ? Math.round((fulfilled / totalExpected) * 100) : null;
 
     return {
       data: formattedPurchases,

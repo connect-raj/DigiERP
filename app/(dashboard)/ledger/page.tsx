@@ -14,10 +14,10 @@ export default function LedgerPage() {
   const [customerId, setCustomerId] = useState('');
 
   useEffect(() => {
-    fetch('/api/customers?limit=1000')
-      .then((r) => r.json())
+    fetch('/api/customers?isActive=true&limit=1000')
+      .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data.data) setCustomers(data.data);
+        if (data?.data) setCustomers(data.data);
       })
       .catch((err) => console.error('Failed to fetch customers', err));
   }, []);

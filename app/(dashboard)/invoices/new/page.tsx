@@ -154,7 +154,7 @@ function CreateInvoiceContent() {
     if (preselectedId) return;
     // Entry picker needs the full list, not a paginated page.
     fetch('/api/dispatch-entries?status=PENDING_BILLING&isCancelled=false&limit=1000')
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
       .then((data) => {
         if (data.data) setPickerOptions(data.data);
       })
@@ -176,8 +176,14 @@ function CreateInvoiceContent() {
         setEntryLoading(true);
         setEntryError(null);
         const res = await fetch(`/api/dispatch-entries/${selectedId}`);
+        if (!res.ok) {
+          const contentType = res.headers.get('content-type') ?? '';
+          const errData = contentType.includes('application/json') ? await res.json() : null;
+          setEntryError(errData?.error?.message || `Failed to load dispatch entry (${res.status})`);
+          return;
+        }
         const data = await res.json();
-        if (!res.ok || !data.data) {
+        if (!data.data) {
           setEntryError(data.error?.message || 'Failed to load dispatch entry');
           return;
         }
@@ -205,8 +211,12 @@ function CreateInvoiceContent() {
         const res = await fetch(
           `/api/invoices/preview?dispatchEntryId=${encodeURIComponent(selectedId)}`
         );
+        if (!res.ok) {
+          console.error('Failed to load invoicing preview', res.status);
+          return;
+        }
         const data = await res.json();
-        if (!res.ok || !data.data) {
+        if (!data.data) {
           console.error('Failed to load invoicing preview', data.error);
           return;
         }
@@ -236,7 +246,12 @@ function CreateInvoiceContent() {
     }
     let cancelled = false;
     fetch(`/api/customers/${customerId}/billing-profiles`)
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`Failed to load billing profiles (${res.status})`);
+        }
+        return res.json();
+      })
       .then((data) => {
         if (cancelled) return;
         const active = ((data.data ?? []) as BillingProfileOption[]).filter((p) => p.isActive);

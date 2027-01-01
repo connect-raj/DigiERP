@@ -62,7 +62,17 @@ export function LedgerView({ customerId }: { customerId: string }) {
       try {
         setLoading(true);
         setError(null);
-        const ledgerRes = await fetch(`/api/customers/${customerId}/ledger`).then((r) => r.json());
+        const res = await fetch(`/api/customers/${customerId}/ledger`);
+        if (cancelled) return;
+        if (!res.ok) {
+          const contentType = res.headers.get('content-type') ?? '';
+          const errData = contentType.includes('application/json') ? await res.json() : null;
+          const message = errData?.error?.message || `Failed to load ledger (${res.status})`;
+          setError(message);
+          showErrorToast(errData ?? message, message);
+          return;
+        }
+        const ledgerRes = await res.json();
         if (cancelled) return;
         if (ledgerRes.data) setEntries(ledgerRes.data);
         else {

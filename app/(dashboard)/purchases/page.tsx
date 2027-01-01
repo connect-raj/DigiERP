@@ -74,11 +74,16 @@ function PurchasesContent() {
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
-  const [stats, setStats] = useState({
+  const [stats, setStats] = useState<{
+    totalValue: number;
+    pendingPayments: number;
+    activeVendors: number;
+    procurementHealth: number | null;
+  }>({
     totalValue: 0,
     pendingPayments: 0,
     activeVendors: 0,
-    procurementHealth: 100,
+    procurementHealth: null,
   });
 
   const fetchVendors = async () => {
@@ -118,7 +123,8 @@ function PurchasesContent() {
           totalValue: data.summary?.totalValue ?? 0,
           pendingPayments: data.summary?.pendingPayments ?? 0,
           activeVendors: data.summary?.activeVendors ?? 0,
-          procurementHealth: data.summary?.procurementHealth ?? 100,
+          procurementHealth:
+            data.summary?.procurementHealth === undefined ? null : data.summary.procurementHealth,
         });
       }
     } catch (error) {
@@ -286,10 +292,10 @@ function PurchasesContent() {
         </div>
         <div className="bg-surface-container-low border-border rounded-xl border p-5">
           <p className="text-on-surface-variant mb-1 text-[11px] font-medium tracking-widest uppercase">
-            Procurement Health
+            On-Time Delivery
           </p>
           <p className="text-accent-cyan font-mono text-xl font-semibold">
-            {stats.procurementHealth}%
+            {stats.procurementHealth !== null ? `${stats.procurementHealth}%` : '—'}
           </p>
         </div>
       </div>

@@ -116,7 +116,7 @@ describe('PurchaseRepository', () => {
       expect(prisma.purchase.findUnique).toHaveBeenCalledWith({
         where: { id: 'p-1' },
         include: {
-          vendor: { select: { name: true, phone: true, email: true, address: true } },
+          vendor: { select: { id: true, name: true, phone: true, email: true, address: true } },
           items: {
             include: {
               product: {

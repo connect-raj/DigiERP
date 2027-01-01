@@ -100,15 +100,25 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
         fetch(`/api/invoices/${id}`),
         fetch(`/api/invoices/${id}/payments`),
       ]);
+      if (!invoiceRes.ok) {
+        const contentType = invoiceRes.headers.get('content-type') ?? '';
+        const errData = contentType.includes('application/json') ? await invoiceRes.json() : null;
+        setError(errData?.error?.message || `Failed to load invoice (${invoiceRes.status})`);
+        return;
+      }
       const data = await invoiceRes.json();
-      if (!invoiceRes.ok || !data.data) {
+      if (!data.data) {
         setError(data.error?.message || 'Failed to load invoice');
         return;
       }
       setInvoice(data.data);
 
-      const allocationsData = await allocationsRes.json();
-      if (allocationsData.data) setAllocations(allocationsData.data);
+      if (allocationsRes.ok) {
+        const allocationsData = await allocationsRes.json();
+        if (allocationsData.data) setAllocations(allocationsData.data);
+      } else {
+        console.error('Failed to load invoice payments', allocationsRes.status);
+      }
     } catch (err) {
       console.error('Failed to load invoice', err);
       setError('Failed to load invoice.');

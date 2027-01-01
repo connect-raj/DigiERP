@@ -134,6 +134,31 @@ describe('PurchaseService', () => {
         procurementHealth: 50,
       });
     });
+
+    it('returns null procurementHealth when no purchases have expectedDeliveryDate', async () => {
+      vi.mocked(purchaseRepository.findAll).mockResolvedValue({
+        purchases: [],
+        total: 0,
+        statsRows: [
+          {
+            totalAmount: new Prisma.Decimal('1000'),
+            paidAmount: new Prisma.Decimal('0'),
+            vendorId: 'v-1',
+            expectedDeliveryDate: null,
+            receivedDate: null,
+          },
+        ],
+      } as never);
+
+      const result = await purchaseService.getAll({ skip: 0, take: 20 });
+
+      expect(result.summary).toEqual({
+        totalValue: 1000,
+        pendingPayments: 1000,
+        activeVendors: 1,
+        procurementHealth: null,
+      });
+    });
   });
 
   describe('create', () => {

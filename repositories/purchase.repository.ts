@@ -98,7 +98,7 @@ export class PurchaseRepository {
     return prisma.purchase.findUnique({
       where: { id },
       include: {
-        vendor: { select: { name: true, phone: true, email: true, address: true } },
+        vendor: { select: { id: true, name: true, phone: true, email: true, address: true } },
         items: {
           include: {
             product: {

@@ -15,6 +15,15 @@ import { showSuccessToast, showErrorToast } from '@/lib/toast';
 const PAGE_LIMIT = 20;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function formatPaymentTerms(terms?: string | number | null): string {
+  if (terms == null) return 'Net 30 Days';
+  const raw = String(terms).trim();
+  if (!raw) return 'Net 30 Days';
+  if (/^\d+$/.test(raw)) return `Net ${raw} Days`;
+  if (/^net\b/i.test(raw) && !/\bdays?$/i.test(raw)) return `${raw} Days`;
+  return raw;
+}
+
 type Vendor = {
   id: string;
   name: string;
@@ -282,7 +291,7 @@ export default function VendorsPage() {
               {row.original.isActive ? 'Active' : 'Inactive'}
             </span>
             <span className="text-on-surface-variant text-xs">
-              Net {row.original.paymentTerms || '30'} Days
+              {formatPaymentTerms(row.original.paymentTerms)}
             </span>
           </div>
         ),
