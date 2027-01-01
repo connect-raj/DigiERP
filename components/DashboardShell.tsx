@@ -88,7 +88,7 @@ export default function DashboardShell({
           </main>
         </div>
 
-        <CommandPalette open={isCommandOpen} onOpenChange={setIsCommandOpen} />
+        <CommandPalette open={isCommandOpen} onOpenChange={setIsCommandOpen} role={user?.role} />
       </div>
     </BreadcrumbProvider>
   );
